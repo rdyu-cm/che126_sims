@@ -959,7 +959,7 @@ def _f1_workflow(ax) -> None:
     xl, w, h = 0.245, 0.47, 0.14
     steps = [
         (0.90, "build amorphous box\n(AA: from relaxed UA)"),
-        (0.69, "500 K melt hold (D47)\nACF < 1/e, MSD ≥ 2⟨R$_g^2$⟩"),
+        (0.69, "500 K melt hold\nACF < 1/e, MSD ≥ 2⟨R$_g^2$⟩"),
         (0.48, "step-cool 500 K → 25 °C"),
         (0.27, "heating sweep 25→160 °C\nholds 25/90/130/160 °C"),
     ]
@@ -969,10 +969,10 @@ def _f1_workflow(ax) -> None:
         _wf_arrow(ax, (xl, y0 - h / 2), (xl, y1 + h / 2))
     xr, wr, hr = 0.765, 0.45, 0.13
     branches = [
-        (0.80, "5 nm slit pore (D48)\nown cool + sweep"),
-        (0.58, "cylindrical hole (D52)\nR = 2–4 nm"),
-        (0.36, "tensile x/y/z (D54)\n10$^8$, 10$^9$ s$^{-1}$"),
-        (0.14, "long holds (D53)\n300 ns, diffusion"),
+        (0.80, "5 nm slit pore\nown cool + sweep"),
+        (0.58, "cylindrical hole\nR = 2–4 nm"),
+        (0.36, "tensile x/y/z\n10$^8$, 10$^9$ s$^{-1}$"),
+        (0.14, "long holds\n300 ns, diffusion"),
     ]
     for y, t in branches:
         _wf_box(ax, (xr, y), wr, hr, t, br, fs=9)
@@ -1256,7 +1256,7 @@ def _f2_msd(ax, series, info) -> None:
             )
         info["b"].append({"label": s["label"], "d47": d})
     ax.axhline(2.0, color="0.4", ls=":", lw=1.3)
-    ax.text(0.012, 2.35, "D47: 2⟨R$_g^2$⟩", color="0.3", fontsize=10)
+    ax.text(0.012, 2.35, "equilibrated: 2⟨R$_g^2$⟩", color="0.3", fontsize=10)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlim(0.01, None)
@@ -1400,7 +1400,7 @@ def _f2_sweep(ax, rep, info) -> None:
 
 
 def _f2_sem(ax, rep, info) -> None:
-    panel_label(ax, "b", f"Hold SEM vs block length (D55), {rep['label'] if rep else ''}")
+    panel_label(ax, "b", f"Hold SEM vs block length, {rep['label'] if rep else ''}")
     if rep is None:
         no_data(ax, "no bulk sweep results.json")
         return
@@ -2057,7 +2057,7 @@ def fig3_thermo(data: dict, out: Path) -> tuple[list[Path], dict]:
         _key("dashed / open: CG PE C1500", "o", "--", mfc="white"),
     ]
     if info.get("c_long"):
-        extra.append(_key("half-filled: long hold (D53), κ$_T$", "o", **LONG_KW))
+        extra.append(_key("half-filled: long hold, κ$_T$", "o", **LONG_KW))
     if info.get("c_steps"):
         extra.append(_key("small markers: 5 ns sweep steps, κ$_T$", "o", ms=STEP_MS))
     exp_h = []
@@ -3027,9 +3027,9 @@ def _f6_com(ax, data, series, info) -> None:
                 )
             )
     if not ts:
-        no_data(ax, "no long-hold (D53) COM MSD yet", pending=True)
+        no_data(ax, "no long-hold COM MSD yet", pending=True)
         return
-    for yv, lab, f in ((1.0, "⟨R$_g^2$⟩", 0.55), (2.0, "2⟨R$_g^2$⟩ (D55 criterion)", 1.12)):
+    for yv, lab, f in ((1.0, "⟨R$_g^2$⟩", 0.55), (2.0, "2⟨R$_g^2$⟩ (equilibration criterion)", 1.12)):
         ax.axhline(yv, color="0.45", ls=":", lw=1.2)
         ax.text(0.042, yv * f, lab, fontsize=9, color="0.35", va="bottom" if f > 1 else "top")
     ax.set_xscale("log")
@@ -4042,6 +4042,7 @@ SLOPE_COLUMNS = (
 BIRGE_DEG = 2  # quadratic y(T) for the Birge scale of the per-step SEMs (D55: lower bounds)
 RG_NOTE = "chains not relaxed within a step (tau_1 >> step, D56): history, not equilibrium"
 PORE_MARKER = {"rep222": "D", "rep441": "^"}  # fig9: CG pores told apart by marker
+FINE_TENSILE = re.compile(r"tensile_\d+(?:\.\d+)?C(?:_r[0-9e.]+)?")  # one T (and rate)
 FINE_STAGE = re.compile(r"fine_(\d+(?:\.\d+)?)C")  # <analysis>/<sid>/fine_<T>C/: one hold
 FINE_KIND = "fine_hold"
 
@@ -4258,62 +4259,235 @@ def write_slope_csv(rows: list[dict], path: Path) -> Path:
 PUNCT_SYSTEM = "pe_cg_film_<T>C_n640_c240_s1_rep441"  # fig9 (f): one puncture film per T
 
 
+def pooled_slope_rows(
+    base: dict, pts, prop: str, sprop: str, unit: str, sunit: str, note, kinds: str
+) -> list[dict]:
+    """fig9 table rows of pooled (T, mean, sd, n) points: the per-T values (``sd`` as the
+    error where n > 1, else none), then the adjacent-pair and 3-point central slopes
+    (``sprop``); slope errors only where both ends have one. ``note(n)``: the row note;
+    no Birge scale (the errors are spreads over runs or axes, not per-step SEMs)."""
+    rows = []
+    if len(pts) < 2:
+        return rows
+    t, y, sd, n = (np.array(c, float) for c in zip(*pts, strict=True))
+    e = np.where(n > 1, sd, np.nan)
+    extra = {"birge_scale": "", "segment_kinds": kinds}
+    for k in range(len(t)):
+        err = "" if np.isnan(e[k]) else e[k]
+        rows.append(
+            base
+            | extra
+            | {
+                "property": prop,
+                "kind": "value",
+                "t_c": t[k],
+                "t_lo": t[k],
+                "t_hi": t[k],
+                "value": y[k],
+                "sem_raw": err,
+                "sem": err,
+                "unit": unit,
+                "note": note(int(n[k])),
+            }
+        )
+    for kind, fn in (("slope_adjacent", slopes_adjacent), ("slope_central3", slopes_central3)):
+        if len(t) < (2 if kind == "slope_adjacent" else 3):
+            continue
+        d = fn(t, y, e)
+        for k in range(len(d["t"])):
+            err = "" if np.isnan(d["err"][k]) else d["err"][k]
+            rows.append(
+                base
+                | extra
+                | {
+                    "property": sprop,
+                    "kind": kind,
+                    "t_c": d["t"][k],
+                    "t_lo": d["t_lo"][k],
+                    "t_hi": d["t_hi"][k],
+                    "value": d["slope"][k],
+                    "sem_raw": err,
+                    "sem": err,
+                    "unit": sunit,
+                    "note": note(None),
+                }
+            )
+    return rows
+
+
 def puncture_slope_rows(by_v: dict, speeds) -> list[dict]:
     """fig9 table rows of the puncture F_peak (``by_v``: :func:`_punct_pooled`) per
-    speed: the per-T values (pooled SD where runs > 1, else no error), then the
-    adjacent-pair and 3-point central dF_peak/dT; slope errors only where both ends
-    have an SD (single runs carry no error estimate)."""
+    speed (:func:`pooled_slope_rows`; single runs carry no error estimate)."""
     rows = []
     base = {"system": PUNCT_SYSTEM, "polymer": "pe", "resolution": "cg", "source": "puncture"}
     for v in speeds:
-        pts = by_v.get(v) or []
-        if len(pts) < 2:
-            continue
-        t, y, sd, n = (np.array(c, float) for c in zip(*pts, strict=True))
-        e = np.where(n > 1, sd, np.nan)
-        note = f"R 2 nm tip at {v:g} m/s; mean of {{}} run(s)"
-        for k in range(len(t)):
-            rows.append(
-                base
-                | {
-                    "property": f"f_peak_v{v:g}",
-                    "kind": "value",
-                    "t_c": t[k],
-                    "t_lo": t[k],
-                    "t_hi": t[k],
-                    "value": y[k],
-                    "sem_raw": "" if np.isnan(e[k]) else e[k],
-                    "birge_scale": "",
-                    "sem": "" if np.isnan(e[k]) else e[k],
-                    "unit": "nN",
-                    "segment_kinds": "puncture",
-                    "note": note.format(int(n[k])) + ("; error = SD" if n[k] > 1 else ""),
-                }
+
+        def note(n, v=v):
+            if n is None:
+                return f"R 2 nm tip at {v:g} m/s"
+            return f"R 2 nm tip at {v:g} m/s; mean of {n} run(s)" + (
+                "; error = SD" if n > 1 else ""
             )
-        for kind, fn in (("slope_adjacent", slopes_adjacent), ("slope_central3", slopes_central3)):
-            if len(t) < (2 if kind == "slope_adjacent" else 3):
-                continue
-            d = fn(t, y, e)
-            for k in range(len(d["t"])):
-                err = d["err"][k]
-                rows.append(
-                    base
-                    | {
-                        "property": f"dF_peak_dT_v{v:g}",
-                        "kind": kind,
-                        "t_c": d["t"][k],
-                        "t_lo": d["t_lo"][k],
-                        "t_hi": d["t_hi"][k],
-                        "value": d["slope"][k],
-                        "sem_raw": "" if np.isnan(err) else err,
-                        "birge_scale": "",
-                        "sem": "" if np.isnan(err) else err,
-                        "unit": "nN K^-1",
-                        "segment_kinds": "puncture",
-                        "note": f"R 2 nm tip at {v:g} m/s",
-                    }
-                )
+
+        rows += pooled_slope_rows(
+            base,
+            by_v.get(v) or [],
+            f"f_peak_v{v:g}",
+            f"dF_peak_dT_v{v:g}",
+            "nN",
+            "nN K^-1",
+            note,
+            "puncture",
+        )
     return rows
+
+
+CRYSTAL_MARKER = "h"  # fig9 (g, h): perfect crystals (hexagon) vs the melt (polymer marker)
+F9_RATE_LS = {1e8: "--", 1e9: "-"}  # fig9 (g, h): strain rate by line style
+
+
+def f9_tensile_series(data: dict) -> list[dict]:
+    """Systems with ``tensile_*`` analyses (melt boxes and perfect crystals): style, and
+    per strain rate the (T, mean, sd, n) of peak stress and E_app (mean ± SD over the
+    pulled axes; n = axes), plus for crystals the static strain-fluctuation E (x/y mean,
+    GPa, from the ``crystal*`` hold analyses)."""
+    out = []
+    ana = data["analysis"]
+    for sid in sorted(ana, key=_order):
+        if superseded(sid, ana):
+            continue
+        stages = {k: v for k, v in ana[sid].items() if FINE_TENSILE.fullmatch(k)}
+        if not stages:
+            continue
+        res = sid.split("_")[1]
+        crystal = "_crystal_" in sid
+        info = series_info(sid)
+        if crystal:
+            label = f"{RES_NAME.get(res, res)} PE crystal"
+        elif info:
+            label = f"{info['base']} melt"
+        else:
+            continue
+        by_rate: dict[float, dict[str, list]] = {}
+        axes = set()
+        for res_ in stages.values():
+            for run in res_.get("runs") or []:
+                if run.get("t_c") is None or not run.get("rate_per_s"):
+                    continue
+                axes |= {a.get("axis") for a in run.get("axes") or []}
+                d = by_rate.setdefault(float(run["rate_per_s"]), {"peak": [], "E": []})
+                for key, q in (("peak", "peak_MPa"), ("E", "E_MPa")):
+                    m = g(run, "summary", q) or {}
+                    if m.get("mean") is not None:
+                        d[key].append(
+                            (float(run["t_c"]), m["mean"], m.get("sd") or 0.0, m.get("n") or 1)
+                        )
+        static = []
+        for st, r in sorted(ana[sid].items()):
+            if not crystal or not (st == "crystal" or st.startswith("crystal_")):
+                continue
+            for h in r.get("holds") or []:
+                e = g(h, "elastic", "E_GPa") or {}
+                if h.get("stable") and e.get("x") and e.get("y"):
+                    m = 0.5 * (e["x"]["mean"] + e["y"]["mean"])
+                    err = 0.5 * float(np.hypot(e["x"].get("sem") or 0, e["y"].get("sem") or 0))
+                    static.append((float(h["t_set_c"]), m, err))
+        out.append(
+            {
+                "sid": sid,
+                "res": res,
+                "label": label,
+                "crystal": crystal,
+                "axes": sorted(a for a in axes if a),
+                "color": RES_COLOR.get(res, "0.4"),
+                "marker": CRYSTAL_MARKER if crystal else POLY_MARKER["pe"],
+                "rates": {
+                    r: {k: sorted(v) for k, v in d.items()} for r, d in sorted(by_rate.items())
+                },
+                "static": sorted(static),
+            }
+        )
+    return out
+
+
+def tensile_slope_rows(series: list[dict]) -> list[dict]:
+    """fig9 table rows (source "tensile") of the peak stress of every tensile system and
+    the E_app of the crystals, per rate (:func:`pooled_slope_rows`; error = SD over the
+    pulled axes)."""
+    rows = []
+    for s in series:
+        base = {"system": s["sid"], "polymer": "pe", "resolution": s["res"], "source": "tensile"}
+        ax = "/".join(s["axes"])
+        for rate, d in s["rates"].items():
+            e = round(np.log10(rate))
+            tag = f"r1e{e}"
+
+            def note(n, head=f"{'crystal' if s['crystal'] else 'melt'}, 1e{e} s^-1", ax=ax):
+                return head if n is None else f"{head}; mean ± SD over the {ax} axes"
+
+            rows += pooled_slope_rows(base, d["peak"], f"peak_stress_{tag}",
+                                      f"dsigma_peak_dT_{tag}", "MPa", "MPa K^-1", note,
+                                      "tensile")  # fmt: skip
+            if s["crystal"]:
+                rows += pooled_slope_rows(base, d["E"], f"E_app_{tag}", f"dE_app_dT_{tag}",
+                                          "MPa", "MPa K^-1", note, "tensile")  # fmt: skip
+    return rows
+
+
+def _f9_tensile_key(series: list[dict], rates) -> list:
+    h = [
+        Line2D([], [], color=s["color"], marker=s["marker"], ls="", ms=7, label=s["label"])
+        for s in series
+    ]
+    return h + [
+        Line2D([], [], color="0.3", ls=F9_RATE_LS.get(r, "-"), lw=1.6, label=_rate_label(r))
+        for r in rates
+    ]
+
+
+def _f9_tensile(ax_g, ax_h, ax_key, data, rows, info) -> None:
+    """(g) peak stress vs T of the melt and the crystals (log y); (h) the crystals' E_app
+    and their static strain-fluctuation E; their shared key in ``ax_key``."""
+    ax_key.set_axis_off()
+    panel_label(ax_g, "g", r"Tensile peak stress $\sigma_{peak}$ (melt and crystals)")
+    panel_label(ax_h, "h", r"Crystal modulus $E_{app}$ (transverse)")
+    series = f9_tensile_series(data)
+    if not series:
+        for ax in (ax_g, ax_h):
+            no_data(ax, "no tensile results.json", pending=True)
+        return
+    rates = sorted({r for s in series for r in s["rates"]})
+    for s in series:
+        for rate, d in s["rates"].items():
+            kw = {"color": s["color"], "ls": F9_RATE_LS.get(rate, "-"), "lw": 1.4, "ms": 6}
+            if d["peak"]:
+                t, m, sd, _ = (np.array(c, float) for c in zip(*d["peak"], strict=True))
+                ax_g.errorbar(t, m, sd, fmt=s["marker"], capsize=1.5, elinewidth=0.9, **kw)
+                info.setdefault("tensile", {}).setdefault(s["label"], {})[rate] = d["peak"]
+            if s["crystal"] and d["E"]:
+                t, m, sd, _ = (np.array(c, float) for c in zip(*d["E"], strict=True))
+                ax_h.errorbar(t, m / 1e3, sd / 1e3, fmt=s["marker"], capsize=1.5, **kw)
+                info.setdefault("e_app", {}).setdefault(s["label"], {})[rate] = d["E"]
+        if s["static"]:
+            t, m, e = (np.array(c, float) for c in zip(*s["static"], strict=True))
+            ax_h.errorbar(t, m, e, fmt=s["marker"], color=s["color"], mfc="white", ms=6,
+                          ls=":", lw=1.0, capsize=1.5)  # fmt: skip
+            info.setdefault("e_static", {})[s["label"]] = s["static"]
+    rows += tensile_slope_rows(series)
+    ax_g.set_yscale("log")
+    ax_g.set_ylabel(r"$\sigma_{peak}$ (MPa)")
+    hk = _f9_tensile_key(series, rates)
+    if any(s["static"] for s in series):
+        hk.append(Line2D([], [], color="0.3", marker="h", mfc="white", ls=":",
+                         label="(h) open: static strain-fluctuation E\n(x/y mean, zero rate)"))  # fmt: skip
+    ax_key.legend(handles=hk, loc="center left", fontsize=10, frameon=False,
+                  title="(g, h) tensile: mean ± SD over the pulled axes",
+                  title_fontsize=10)  # fmt: skip
+    ax_h.set_ylabel(r"$E$ (GPa)")
+    ax_h.set_ylim(0, None)
+    for ax in (ax_g, ax_h):
+        ax.set_xlabel("T (°C)")
+        ax.set_xlim(15, 170)
 
 
 def _f9_puncture(ax, data, rows, info) -> None:
@@ -4450,7 +4624,9 @@ def _f9_values(ax, series, rows, prop, info) -> None:
 
 def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
     fig, axes = plt.subplot_mosaic(
-        [["a", "b", "c"], ["d", "e", "f"]], figsize=(15.0, 9.0), layout="constrained"
+        [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "key"]],
+        figsize=(15.0, 13.5),
+        layout="constrained",
     )
     info: dict = {}
     sweeps = [s for s in find_series(data, "bulk", "sweep") if s["primary"]]
@@ -4477,6 +4653,7 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
         if single:
             info.setdefault("single_holds", {})[pore_label(s)] = single
     _f9_puncture(axes["f"], data, rows, info)
+    _f9_tensile(axes["g"], axes["h"], axes["key"], data, rows, info)
     csv_path = write_slope_csv(rows, out / SLOPE_CSV)
     info["csv"] = csv_path.name
     info["rows"] = len(rows)
@@ -5341,6 +5518,33 @@ def caption_fig9(info: dict, data: dict) -> str:
         if fp
         else " (f) Puncture peak force: no puncture analysis yet."
     )
+
+    def pk(lab):  # peak stress 25 -> 160 C per rate of one tensile system
+        out = []
+        for rate, pts in sorted(((info.get("tensile") or {}).get(lab) or {}).items()):
+            d = {t: m for t, m, *_ in pts}
+            if 25.0 in d and 160.0 in d:
+                e = str(round(np.log10(rate))).translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
+                out.append(f"{d[25.0]:.3g} → {d[160.0]:.3g} MPa at 10{e} s⁻¹")
+        return f"{lab} {', '.join(out)}" if out else None
+
+    tens = (
+        " (g) Tensile peak stress vs T (log scale; mean ± SD over the pulled axes) of the"
+        " CG PE C240 melt box and of perfect periodic PE crystals pulled transverse to the"
+        " chains (x and y only; the UA crystal is a rotator phase, not the herringbone"
+        " packing) at 10⁸ (dashed) and 10⁹ s⁻¹ (solid), from 25 to 160 °C: "
+        + _join(pk(k) for k in (info.get("tensile") or {}))
+        + ". These strain rates are ~10⁹× faster than tensile tests, the melt's peak and"
+        " flow stress scale with rate (viscous flow, not yield), and melt and crystal only"
+        " bracket the semicrystalline separator, neither is its strength (Celgard ≈ 165 MPa"
+        " MD); the melt stress–strain curves are in Fig. 7. (h) The crystals' apparent"
+        " modulus E<sub>app</sub> (strain ≤ 0.02, filled) and, open, the static (zero-rate)"
+        " transverse Young's modulus from the box-length fluctuations of the crystal holds"
+        " (x/y mean); the melt E<sub>app</sub> is not resolvable at this box size (Fig. 7)"
+        " and is omitted."
+        if info.get("tensile")
+        else " (g, h) Tensile: no tensile analysis yet."
+    )
     fine = info.get("fine") or {}
     ftxt = ""
     if fine:
@@ -5369,23 +5573,25 @@ def caption_fig9(info: dict, data: dict) -> str:
         " 85/90/100 °C grid); translucent bars = the results.json SEM-weighted fits over"
         " 25–90 / 90–160 (thick) and 25–160 °C (thin). (c) κ<sub>T</sub> from the volume"
         " fluctuations of each step. (d) R<sub>g</sub> = ⟨R<sub>g</sub>²⟩<sup>1/2</sup>:"
-        " chains do not relax within a step (τ<sub>1</sub> ≫ step length, D56), and the"
+        " chains do not relax within a step (τ<sub>1</sub> ≫ step length), and the"
         " per-step R<sub>g</sub> carries the history of the previous temperatures, so these"
         " are not fully equilibrated values. (e) Pore surface tension γ of the CG pores"
         " (40-chain circle, 2×2×2 diamond, 4×4×1 triangle) and the UA pores on one axis;"
         " the UA per-step SEM (≈6 mN m⁻¹) is ~4× the CG one; black line: LLDPE melt"
         " γ = 39.05 − 0.0725 T(°C) mN m⁻¹ (Moreira et al. 2003)."
         + punct
+        + tens
         + " **Errors**: the per-step"
-        " SEMs are lower bounds (true noise 1.3–3.5× larger, D55), so each system and"
+        " SEMs are lower bounds (true noise 1.3–3.5× larger), so each system and"
         " property gets a Birge scale s = √max(1, χ²<sub>red</sub>) from a 1/SEM²-weighted"
         " quadratic fit of y(T); error bars are s × SEM (s ranges: "
         + (", ".join(birge) or "n/a")
         + "), propagated to slopes as independent points (relative errors for"
         " ln-derivatives). Table with the per-T values and both slopes of ρ (α<sub>V</sub>),"
         " κ<sub>T</sub> (dκ<sub>T</sub>/dT), R<sub>g</sub> (d ln R<sub>g</sub>/dT) and γ"
-        " (dγ/dT), and of F<sub>peak</sub> (dF<sub>peak</sub>/dT, no Birge scale), raw SEM, s"
-        " and scaled SEM, and the source of each point (sweep / fine / puncture):"
+        " (dγ/dT), and of F<sub>peak</sub>, σ<sub>peak</sub> and the crystal E<sub>app</sub>"
+        " (their T slopes; no Birge scale, errors = SD over runs or axes), raw SEM, s and"
+        " scaled SEM, and the source of each point (sweep / fine / puncture / tensile):"
         f" [{info.get('csv', SLOPE_CSV)}]({info.get('csv', SLOPE_CSV)})."
     )
 

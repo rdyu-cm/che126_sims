@@ -3,6 +3,7 @@ synthetic hole results, PyMOL helpers, and a real-data smoke run."""
 
 import importlib.util
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -362,7 +363,7 @@ def test_local_slopes_real_data(pf, tmp_path):
     assert cg["birge"] >= 1.0
     with (tmp_path / pf.SLOPE_CSV).open() as fh:
         rows = list(pf.csv.DictReader(fh))
-    props = {r["property"] for r in rows if r["source"] != "puncture"}
+    props = {r["property"] for r in rows if r["source"] not in ("puncture", "tensile")}
     assert props == {"density", "alpha_V", "kappa_T", "dkappa_T_dT", "rg", "dln_rg_dT"} | {
         "gamma",
         "dgamma_dT",
@@ -381,14 +382,34 @@ def test_local_slopes_real_data(pf, tmp_path):
         assert all(r["sem"] == "" for r in vals if "1 run(s)" in r["note"])
     else:
         assert not punct
+    tens = [r for r in rows if r["source"] == "tensile"]
+    if info.get("tensile"):  # (g, h): peak stress of melt and crystals, crystal E_app
+        assert {"CG PE C240 melt", "CG PE crystal", "UA PE crystal"} <= set(info["tensile"])
+        assert "CG PE C240 melt" not in info.get("e_app", {})  # melt E_app omitted
+        peaks = [float(r["value"]) for r in tens if r["property"].startswith("peak_stress")]
+        assert peaks and all(3.0 < v < 400.0 for v in peaks)
+        melt = [r for r in tens if r["system"] == "pe_cg_amorph_n40_c240_s1"]
+        assert {r["property"] for r in melt} == {
+            "peak_stress_r1e8",
+            "peak_stress_r1e9",
+            "dsigma_peak_dT_r1e8",
+            "dsigma_peak_dT_r1e9",
+        }
+        assert all(r["sem"] != "" for r in tens if r["kind"] == "value")  # SD over axes
     rg = [r for r in rows if r["property"] == "rg" and r["kind"] == "value"]
     assert all(15.0 < float(r["value"]) < 40.0 and r["unit"] == "A" for r in rg)
     assert all(b >= 1.0 for b in info["birge"]["density"].values())
-    v25 = [r for r in rows if r["kind"] == "value" and r["t_c"] == "25" and r not in punct]
+    v25 = [
+        r
+        for r in rows
+        if r["kind"] == "value" and r["t_c"] == "25" and r["source"] in ("sweep", "fine")
+    ]
     assert v25 and all(r["segment_kinds"] == "hold" for r in v25)
     cap = pf.caption_fig9(info, data)
     assert "not fully equilibrated values" in cap and "5 / 2 / 1 ns" in cap and "Birge" in cap
     assert ("(f) Puncture peak force" in cap) and ("rate-inflated" in cap) == bool(data["puncture"])
+    assert ("(g) Tensile peak stress" in cap) == bool(info.get("tensile"))
+    assert not re.search(r"\bD\d\d\b", cap)  # no decision IDs in the shown caption
     if "UA PE C240" in info.get("fine", {}):  # fine_<T>C holds: rho/kappa_T from holds only
         ua = [r for r in rows if r["system"] == "pe_ua_amorph_n40_c240_s1"]
         rho = [r for r in ua if r["property"] == "density" and r["kind"] == "value"]
