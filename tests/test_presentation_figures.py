@@ -362,18 +362,33 @@ def test_local_slopes_real_data(pf, tmp_path):
     assert cg["birge"] >= 1.0
     with (tmp_path / pf.SLOPE_CSV).open() as fh:
         rows = list(pf.csv.DictReader(fh))
-    props = {r["property"] for r in rows}
+    props = {r["property"] for r in rows if r["source"] != "puncture"}
     assert props == {"density", "alpha_V", "kappa_T", "dkappa_T_dT", "rg", "dln_rg_dT"} | {
         "gamma",
         "dgamma_dT",
     }
+    punct = [r for r in rows if r["source"] == "puncture"]
+    if data["puncture"]:  # (f): F_peak at 3 and 10 m/s, values then dF_peak/dT
+        vals = [r for r in punct if r["kind"] == "value"]
+        assert {r["property"] for r in punct} == {
+            "f_peak_v3",
+            "f_peak_v10",
+            "dF_peak_dT_v3",
+            "dF_peak_dT_v10",
+        }
+        assert len(vals) == 20 and all(0.2 < float(r["value"]) < 2.0 for r in vals)
+        assert sorted(info["f_peak"]) == [3.0, 10.0]
+        assert all(r["sem"] == "" for r in vals if "1 run(s)" in r["note"])
+    else:
+        assert not punct
     rg = [r for r in rows if r["property"] == "rg" and r["kind"] == "value"]
     assert all(15.0 < float(r["value"]) < 40.0 and r["unit"] == "A" for r in rg)
     assert all(b >= 1.0 for b in info["birge"]["density"].values())
-    v25 = [r for r in rows if r["kind"] == "value" and r["t_c"] == "25"]
+    v25 = [r for r in rows if r["kind"] == "value" and r["t_c"] == "25" and r not in punct]
     assert v25 and all(r["segment_kinds"] == "hold" for r in v25)
     cap = pf.caption_fig9(info, data)
-    assert "not equilibrium values" in cap and "5 / 2 / 1 ns" in cap and "Birge" in cap
+    assert "not fully equilibrated values" in cap and "5 / 2 / 1 ns" in cap and "Birge" in cap
+    assert ("(f) Puncture peak force" in cap) and ("rate-inflated" in cap) == bool(data["puncture"])
     if "UA PE C240" in info.get("fine", {}):  # fine_<T>C holds: rho/kappa_T from holds only
         ua = [r for r in rows if r["system"] == "pe_ua_amorph_n40_c240_s1"]
         rho = [r for r in ua if r["property"] == "density" and r["kind"] == "value"]

@@ -423,6 +423,13 @@ def _analysis(ctx: dict, sid: str, prefix: str) -> list[tuple[str, dict]]:
     return sorted((k, v) for k, v in ana.items() if k == prefix or k.startswith(prefix + "_"))
 
 
+def _main(items: list, name: str, key=lambda x: x["dir"]):
+    """The main stage ``name`` among same-kind analyses or runs (``key``: their stage
+    name), else the last; the single-hold ``pore_<T>C`` are supplementary to ``pore``."""
+    main = [x for x in items if key(x) == name]
+    return (main or items)[-1] if items else None
+
+
 def hold_traj(h: dict) -> dict:
     """The per-hold trajectory block: ``traj`` of a sweep hold; for a pore hold (D51)
     ``film``, which has the same keys (``traj`` there holds the profiles/layers)."""
@@ -506,11 +513,12 @@ def system_facts(sid: str, ctx: dict) -> dict:
     pore = bool(m.get("pore"))
     crystal = bool(m.get("crystal"))  # D59: manifest `crystal` block (summarize_systems.meta)
     sweep = _analysis(ctx, sid, "sweep")
-    sweep_res = sweep[-1][1] if sweep else None
+    sweep_res = (_main(sweep, "sweep", key=lambda x: x[0]) or (None, None))[1]
     pore_ana = _analysis(ctx, sid, "pore")
-    pore_res = pore_ana[-1][1] if pore_ana else None
+    pore_res = (_main(pore_ana, "pore", key=lambda x: x[0]) or (None, None))[1]
     sweep_runs = _runs(ctx, sid, "sweep")
     pore_runs = _runs(ctx, sid, "pore") or _runs(ctx, sid, "pore_relax")
+    pore_run = _main(pore_runs, "pore")
     fits = (sweep_res or {}).get("fits") or {}
     chi2 = {
         q: {tuple(f.get("window_c") or ()): f.get("chi2_red") for f in fits.get(q) or []}
@@ -534,9 +542,9 @@ def system_facts(sid: str, ctx: dict) -> dict:
     partner = finite_size_partner(sid) if pore else None
     fs = None
     if partner and partner in ctx["meta"]:
-        mine = {round(g["t_c"]): g for g in _gamma_holds(pore_runs[-1] if pore_runs else None)}
+        mine = {round(g["t_c"]): g for g in _gamma_holds(pore_run)}
         p_runs = _runs(ctx, partner, "pore")
-        theirs = {round(g["t_c"]): g for g in _gamma_holds(p_runs[-1] if p_runs else None)}
+        theirs = {round(g["t_c"]): g for g in _gamma_holds(_main(p_runs, "pore"))}
         fs = {
             "partner": partner,
             "pairs": [
@@ -570,7 +578,7 @@ def system_facts(sid: str, ctx: dict) -> dict:
         "vdos_cp": vdos,
         "pore_res": pore_res is not None,
         "pore_runs": [_run_state(r) for r in pore_runs],
-        "gamma": _gamma_holds(pore_runs[-1] if pore_runs else None),
+        "gamma": _gamma_holds(pore_run),
         "finite_size": fs,
         "diffuse": diffuse,
         "tensile_runs": [_run_state(r) for r in _runs(ctx, sid, "tensile")],

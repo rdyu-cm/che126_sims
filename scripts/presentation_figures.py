@@ -71,6 +71,7 @@ import validity
 
 from sepsim.analysis.stats import timeseries_mean
 from sepsim.analysis.thermo import isothermal_compressibility, thermal_expansion
+from sepsim.analyze import HOLD_SKIP
 from sepsim.analyze_pore import pooled_sweep
 from sepsim.build.datafile import read_data_file
 
@@ -2684,6 +2685,14 @@ def _f5_gamma(ax, pores, info) -> None:
             "n_fit": g(fit, "n"),
             "chi2_red": g(fit, "chi2_red"),
             "single_holds": [h["t_set_c"] for h in hs if h["stage"] != "pore"],
+            # hold length from the analysis window (the hold without its first HOLD_SKIP)
+            "hold_ns": sorted(
+                {
+                    round(w / (1 - HOLD_SKIP) / 1e3, 1)
+                    for h in hs
+                    if (w := g(h, "stats", "window_ps"))
+                }
+            ),
         }
     for pol in _exp_polymers(pores):
         gl = EXPERIMENT.get(pol, {}).get("gamma_line")
@@ -4246,6 +4255,82 @@ def write_slope_csv(rows: list[dict], path: Path) -> Path:
     return path
 
 
+PUNCT_SYSTEM = "pe_cg_film_<T>C_n640_c240_s1_rep441"  # fig9 (f): one puncture film per T
+
+
+def puncture_slope_rows(by_v: dict, speeds) -> list[dict]:
+    """fig9 table rows of the puncture F_peak (``by_v``: :func:`_punct_pooled`) per
+    speed: the per-T values (pooled SD where runs > 1, else no error), then the
+    adjacent-pair and 3-point central dF_peak/dT; slope errors only where both ends
+    have an SD (single runs carry no error estimate)."""
+    rows = []
+    base = {"system": PUNCT_SYSTEM, "polymer": "pe", "resolution": "cg", "source": "puncture"}
+    for v in speeds:
+        pts = by_v.get(v) or []
+        if len(pts) < 2:
+            continue
+        t, y, sd, n = (np.array(c, float) for c in zip(*pts, strict=True))
+        e = np.where(n > 1, sd, np.nan)
+        note = f"R 2 nm tip at {v:g} m/s; mean of {{}} run(s)"
+        for k in range(len(t)):
+            rows.append(
+                base
+                | {
+                    "property": f"f_peak_v{v:g}",
+                    "kind": "value",
+                    "t_c": t[k],
+                    "t_lo": t[k],
+                    "t_hi": t[k],
+                    "value": y[k],
+                    "sem_raw": "" if np.isnan(e[k]) else e[k],
+                    "birge_scale": "",
+                    "sem": "" if np.isnan(e[k]) else e[k],
+                    "unit": "nN",
+                    "segment_kinds": "puncture",
+                    "note": note.format(int(n[k])) + ("; error = SD" if n[k] > 1 else ""),
+                }
+            )
+        for kind, fn in (("slope_adjacent", slopes_adjacent), ("slope_central3", slopes_central3)):
+            if len(t) < (2 if kind == "slope_adjacent" else 3):
+                continue
+            d = fn(t, y, e)
+            for k in range(len(d["t"])):
+                err = d["err"][k]
+                rows.append(
+                    base
+                    | {
+                        "property": f"dF_peak_dT_v{v:g}",
+                        "kind": kind,
+                        "t_c": d["t"][k],
+                        "t_lo": d["t_lo"][k],
+                        "t_hi": d["t_hi"][k],
+                        "value": d["slope"][k],
+                        "sem_raw": "" if np.isnan(err) else err,
+                        "birge_scale": "",
+                        "sem": "" if np.isnan(err) else err,
+                        "unit": "nN K^-1",
+                        "segment_kinds": "puncture",
+                        "note": f"R 2 nm tip at {v:g} m/s",
+                    }
+                )
+    return rows
+
+
+def _f9_puncture(ax, data, rows, info) -> None:
+    """(f) F_peak vs T of the CG PE C240 puncture films at PUNCT_W_V (fig10 helpers)."""
+    panel_label(ax, "f", r"Puncture peak force $F_{peak}$ (CG PE film)")
+    res = data.get("puncture") or {}
+    if not res.get("pooled"):
+        no_data(ax, "no puncture results.json", pending=True)
+        return
+    by_v = _punct_pooled(res, "f_peak_nN")
+    _punct_vs_t(ax, by_v, PUNCT_W_V, "f_peak", info)
+    rows += puncture_slope_rows(by_v, PUNCT_W_V)
+    ax.set_ylabel(r"$F_{peak}$ (nN)")
+    ax.set_xlim(15, 170)
+    ax.set_ylim(0, None)
+
+
 def _f9_style(s: dict) -> dict:
     """fig9 series style: the CG replicated pore boxes get their own markers (open /
     filled marks the estimator here, not the box)."""
@@ -4365,7 +4450,7 @@ def _f9_values(ax, series, rows, prop, info) -> None:
 
 def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
     fig, axes = plt.subplot_mosaic(
-        [["a", "b", "c"], ["d", "e", "."]], figsize=(15.0, 9.0), layout="constrained"
+        [["a", "b", "c"], ["d", "e", "f"]], figsize=(15.0, 9.0), layout="constrained"
     )
     info: dict = {}
     sweeps = [s for s in find_series(data, "bulk", "sweep") if s["primary"]]
@@ -4391,6 +4476,7 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
         single = [x["t_set_c"] for x in s["gamma"]["points"] if x["stage"] != "pore"]
         if single:
             info.setdefault("single_holds", {})[pore_label(s)] = single
+    _f9_puncture(axes["f"], data, rows, info)
     csv_path = write_slope_csv(rows, out / SLOPE_CSV)
     info["csv"] = csv_path.name
     info["rows"] = len(rows)
@@ -4418,7 +4504,7 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
         (
             axes["d"],
             "d",
-            r"$R_g = \langle R_g^2\rangle^{1/2}$ (not equilibrium)",
+            r"$R_g = \langle R_g^2\rangle^{1/2}$",
             sweeps,
             "rg",
             r"$R_g$ (Å)",
@@ -5032,6 +5118,11 @@ def caption_fig5(info: dict, data: dict) -> str:
         else "no CG fit"
     )
     ua = [k for k, v in b.items() if v.get("res") != "cg"]
+    by_len: dict[str, list[str]] = {}
+    for k, v in b.items():
+        if v.get("hold_ns"):
+            by_len.setdefault(" / ".join(f"{x:g}" for x in v["hold_ns"]), []).append(k)
+    lens = "; ".join(f"{n} ns: {', '.join(ks)}" for n, ks in by_len.items()) or "n/a"
     ratios = [
         a_ / b_
         for v in (info.get("c") or {}).values()
@@ -5045,8 +5136,8 @@ def caption_fig5(info: dict, data: dict) -> str:
         f" legend). (a) PyMOL side view along x of {a.get('label', 'the pore')} from"
         f" ``{a.get('source', 'n/a')}``: gap centred and shaded blue, the cell outlined in"
         " black with its chains coloured, periodic images (3 × 3 in y, z) in grey so the film"
-        " reads as a continuous sheet. (b) γ per surface from the 25 ns holds ± SEM and the"
-        f" SEM-weighted sweep fits ({gam}). Experiment (black line): LLDPE melt γ = 39.05 −"
+        f" reads as a continuous sheet. (b) γ per surface from the holds ({lens}) ± SEM and"
+        f" the SEM-weighted sweep fits ({gam}). Experiment (black line): LLDPE melt γ = 39.05 −"
         " 0.0725·t (Moreira et al. 2003). γ uses a plain 15 Å LJ cutoff without tail"
         " correction (cutoff-dependent); the 1–3 % agreement of γ partly reflects SDK being"
         f" fitted to γ; {slope}."
@@ -5234,6 +5325,22 @@ def caption_fig9(info: dict, data: dict) -> str:
         f"{k} {', '.join(f'{t:g}' for t in v)} °C"
         for k, v in (info.get("single_holds") or {}).items()
     )
+    fp = info.get("f_peak") or {}
+    ends = [
+        f"{r[0][1]:.2f} → {r[-1][1]:.2f} nN at {v:g} m/s from {r[0][0]:g} to {r[-1][0]:g} °C"
+        for v, r in fp.items()
+        if r
+    ]
+    punct = (
+        " (f) Puncture peak force F<sub>peak</sub> of the CG PE C240 melt film (640 chains,"
+        f" R = 2 nm tip, one film per T) at {' and '.join(f'{v:g}' for v in fp)} m/s, measured"
+        f" points joined by lines ({_join(ends)}; error bar = SD where a point pools repeat"
+        " runs, single runs have none). Caveats: an amorphous melt film a few nm thick, speeds"
+        " orders of magnitude above test rates so the forces are rate-inflated, and no bond"
+        " breaking; force–depth curves and the speed dependence are in Fig. 10."
+        if fp
+        else " (f) Puncture peak force: no puncture analysis yet."
+    )
     fine = info.get("fine") or {}
     ftxt = ""
     if fine:
@@ -5262,12 +5369,14 @@ def caption_fig9(info: dict, data: dict) -> str:
         " 85/90/100 °C grid); translucent bars = the results.json SEM-weighted fits over"
         " 25–90 / 90–160 (thick) and 25–160 °C (thin). (c) κ<sub>T</sub> from the volume"
         " fluctuations of each step. (d) R<sub>g</sub> = ⟨R<sub>g</sub>²⟩<sup>1/2</sup>:"
-        " chains do not relax within a step (τ<sub>1</sub> ≫ step length, D56), so the"
-        " per-step R<sub>g</sub> carries the history of the previous temperatures and these"
-        " are **not equilibrium values**. (e) Pore surface tension γ of the CG pores"
+        " chains do not relax within a step (τ<sub>1</sub> ≫ step length, D56), and the"
+        " per-step R<sub>g</sub> carries the history of the previous temperatures, so these"
+        " are not fully equilibrated values. (e) Pore surface tension γ of the CG pores"
         " (40-chain circle, 2×2×2 diamond, 4×4×1 triangle) and the UA pores on one axis;"
         " the UA per-step SEM (≈6 mN m⁻¹) is ~4× the CG one; black line: LLDPE melt"
-        " γ = 39.05 − 0.0725 T(°C) mN m⁻¹ (Moreira et al. 2003). **Errors**: the per-step"
+        " γ = 39.05 − 0.0725 T(°C) mN m⁻¹ (Moreira et al. 2003)."
+        + punct
+        + " **Errors**: the per-step"
         " SEMs are lower bounds (true noise 1.3–3.5× larger, D55), so each system and"
         " property gets a Birge scale s = √max(1, χ²<sub>red</sub>) from a 1/SEM²-weighted"
         " quadratic fit of y(T); error bars are s × SEM (s ranges: "
@@ -5275,7 +5384,8 @@ def caption_fig9(info: dict, data: dict) -> str:
         + "), propagated to slopes as independent points (relative errors for"
         " ln-derivatives). Table with the per-T values and both slopes of ρ (α<sub>V</sub>),"
         " κ<sub>T</sub> (dκ<sub>T</sub>/dT), R<sub>g</sub> (d ln R<sub>g</sub>/dT) and γ"
-        " (dγ/dT), raw SEM, s and scaled SEM, and the source of each point (sweep / fine):"
+        " (dγ/dT), and of F<sub>peak</sub> (dF<sub>peak</sub>/dT, no Birge scale), raw SEM, s"
+        " and scaled SEM, and the source of each point (sweep / fine / puncture):"
         f" [{info.get('csv', SLOPE_CSV)}]({info.get('csv', SLOPE_CSV)})."
     )
 

@@ -308,6 +308,23 @@ def test_classify_stage(summ):
     assert summ.classify_stage("smoke_gpu") == (None, False)
 
 
+def test_latest_prefers_the_main_stage_run(summ):
+    """Single-hold `pore_<T>C` runs (started later) never replace the main `pore` run;
+    kinds without a main-named run (tensile_<T>C, hole_free) keep the last one."""
+    runs = [
+        {"dir": d, "kind": summ.classify_stage(d)[0]}
+        for d in ("pore", "pore_55C", "pore_140C", "tensile_25C", "tensile_90C", "hole_free")
+    ]
+    assert summ.latest(runs, "pore")["dir"] == "pore"
+    assert summ.latest(runs[1:], "pore")["dir"] == "pore_140C"
+    assert summ.latest(runs, "tensile")["dir"] == "tensile_90C"
+    assert summ.latest(runs, "hole")["dir"] == "hole_free"
+    assert summ.latest(runs, "sweep") is None
+    order = sorted({"pore_110C": 0, "pore_75C": 0, "pore_relax": 0, "pore": 0}.items(),
+                   key=summ._stage_order)  # fmt: skip
+    assert [k for k, _ in order] == ["pore", "pore_75C", "pore_110C", "pore_relax"]
+
+
 def test_guide_appended_and_d47_stop(summ, tree, tmp_path):
     # an extension cancelled after its D47 pass counts as done (not pending)
     _progress(

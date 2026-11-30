@@ -43,7 +43,7 @@ from pathlib import Path
 import yaml
 
 from sepsim.analysis.chain import MELT_C_INF_500K, msid_check
-from sepsim.analyze_pore import pooled_sweep
+from sepsim.analyze_pore import HOLD_STAGE_RE, pooled_sweep
 from sepsim.progress import D47_ACF, D47_MSD_RG2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -348,8 +348,13 @@ def is_done(run: dict | None) -> bool:
 
 
 def latest(runs: list[dict], kind: str) -> dict | None:
+    """The run of a stage kind: the main run (directory named ``kind``) when there is one,
+    else the last in ``runs`` order. Suffixed runs of a kind that has a main run (the
+    single-hold ``pore_<T>C`` next to ``pore``, ``crystal_fine_a`` next to ``crystal``)
+    are supplementary and never replace it."""
     sel = [r for r in runs if r["kind"] == kind]
-    return sel[-1] if sel else None
+    main = [r for r in sel if r["dir"] == kind]
+    return (main or sel)[-1] if sel else None
 
 
 def run_status(run: dict | None) -> str:
@@ -1521,7 +1526,8 @@ def _pore_rows(rows: dict, stage: str, res: dict, pool: dict | None = None) -> N
     src = f"`{stage}`"
     for h in res.get("holds") or []:
         t_c = h.get("t_c")
-        _put_hold(rows, validity.hold_traj(h), None, None, t_c, src)
+        other = f"{fnum(t_c, 'g')} °C"  # a single-hold pore_<T>C off the table's T columns
+        _put_hold(rows, validity.hold_traj(h), None, None, t_c, src, other=other)
         prof = get(h, "traj", "profile") or {}
         film = prof.get("film_gibbs_frames") or (
             {"mean": prof["film_gibbs_A"]} if prof.get("film_gibbs_A") is not None else None
@@ -1539,11 +1545,11 @@ def _pore_rows(rows: dict, stage: str, res: dict, pool: dict | None = None) -> N
             ),
             ("closest", "closest approach across the gap (Å)", fnum(get(prof, "closest_A", "mean"), ".1f")),
         ):  # fmt: skip
-            _put(rows, (base, 0), label, "film", t_c, val, src)
+            _put(rows, (base, 0), label, "film", t_c, val, src, other)
         lay = get(h, "traj", "layers") or {}
         for part in ("surface", "interior"):
             _put(rows, (f"p2_{part}", 0), f"P2 1/e time, {part} layer (ps)", "segdyn", t_c,
-                 fnum(get(lay, part, "p2_t_1e_ps"), ".3g"), src)  # fmt: skip
+                 fnum(get(lay, part, "p2_t_1e_ps"), ".3g"), src, other)  # fmt: skip
     th = res.get("thermal") or {}
     for pt in th.get("points") or []:
         if pt.get("kind") != "hold":
@@ -1556,9 +1562,10 @@ def _pore_rows(rows: dict, stage: str, res: dict, pool: dict | None = None) -> N
             pt.get("t_c"),
             fpm(pt.get("gamma"), ".1f"),
             src,
+            f"{fnum(pt.get('t_c'), 'g')} °C",
         )
         _put(rows, ("es", 0), "e_s, surface excess energy (mJ/m²)", None, pt.get("t_c"),
-             fpm(pt.get("e_s_mJ_m2"), ".1f"), src)  # fmt: skip
+             fpm(pt.get("e_s_mJ_m2"), ".1f"), src, f"{fnum(pt.get('t_c'), 'g')} °C")  # fmt: skip
     names = {"sweep": "heating sweep", "cool": "cooling branch"}
     fits = dict(res.get("fits") or {})
     pooled = bool(pool and len(pool["stages"]) > 1 and pool["fit"])
@@ -1608,6 +1615,12 @@ def _crystal_rows(rows: dict, sid: str, ctx: dict) -> None:
                  _fit_text([min(ts), max(ts)] if ts else None, v, None), f"`{stage}`")  # fmt: skip
 
 
+def _stage_order(item: tuple[str, dict]) -> tuple[str, float]:
+    """Analyses by name, the single-hold ``pore_<T>C`` right after ``pore`` by T."""
+    m = HOLD_STAGE_RE.fullmatch(item[0])
+    return ("pore", float(m[1])) if m else (item[0], -1.0)
+
+
 def property_rows(sid: str, ctx: dict) -> tuple[dict, bool]:
     """{row key: row} of every property obtained from one system, and whether any of
     them is the system's own (not only the equilibration inherited from its source)."""
@@ -1629,7 +1642,7 @@ def property_rows(sid: str, ctx: dict) -> tuple[dict, bool]:
                 rows, ("cn500", 0), "C_n plateau, 500 K (D37)", "chain500", None, f"500 K: {v}", src
             )
     n_inherited = len(rows) if inherited else 0
-    for stage, res in sorted(ctx["analysis"].get(sid, {}).items()):
+    for stage, res in sorted(ctx["analysis"].get(sid, {}).items(), key=_stage_order):
         kind, _ = classify_stage(stage)
         if _is_sweep(stage, res):
             _sweep_rows(rows, stage, res)

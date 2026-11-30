@@ -262,3 +262,42 @@ def test_pore_hold_film_block(va):
     (f,) = va.hold_facts({"holds": [h]})
     assert f["ratio"] == pytest.approx(0.3) and f["p2_reached"] is True
     assert va.hold_traj({"traj": {"rg": {}}}) == {"rg": {}}
+
+
+def test_single_hold_pore_runs_do_not_replace_the_main_pore(va):
+    """`pore_<T>C` single holds sort after `pore` by name but are supplementary: the
+    facts use the main `pore` analysis and run (holds, monitor gamma)."""
+    sid = "pe_cg_pore_w5nm_n640_c240_s1_rep441"
+
+    def ana(*ts):
+        return {"holds": [{"t_c": t, "film": {"rg": {"rg2_A2": {"mean": 900.0}}}} for t in ts]}
+
+    def run(stage, *ts):
+        segs = [
+            {"sweep_kind": "hold", "t_c": t, "stats": {"gamma": {"mean": 30.0, "sem": 0.1}}}
+            for t in ts
+        ]
+        return {"dir": stage, "kind": "pore", "superseded": False, "progress": {"segments": segs}}
+
+    ctx = {
+        "systems": {sid: {}},
+        "meta": {sid: {"resolution": "cg", "polymer": "pe", "pore": {"kind": "narrow"}}},
+        "eq": {sid: {}},
+        "analysis": {sid: {"pore": ana(25.0, 90.0, 130.0, 160.0), "pore_75C": ana(75.0)}},
+        "runs": {
+            sid: {
+                "pore_140C": run("pore_140C", 140.0),
+                "pore": run("pore", 25.0, 90.0, 130.0, 160.0),
+                "pore_75C": run("pore_75C", 75.0),
+            }
+        },
+    }
+    f = va.system_facts(sid, ctx)
+    assert [h["t_c"] for h in f["holds"]] == [25.0, 90.0, 130.0, 160.0]
+    assert [g["t_c"] for g in f["gamma"]] == [25.0, 90.0, 130.0, 160.0]
+    assert len(f["pore_runs"]) == 3  # all listed for the run-state text
+    # without a main stage: the last one
+    assert va._main([{"dir": "pore_relax_a"}, {"dir": "pore_relax_b"}], "pore")["dir"] == (
+        "pore_relax_b"
+    )
+    assert va._main([], "pore") is None
