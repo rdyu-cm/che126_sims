@@ -28,6 +28,7 @@ ALL_FIGS = (
     "fig7_mechanics",
     "fig8_holes",
     "fig9_local_slopes",
+    "fig10_puncture",
 )
 
 
@@ -386,6 +387,24 @@ def test_local_slopes_real_data(pf, tmp_path):
         ]
         assert all(r["source"] == "sweep" for r in ua if r["property"] == "rg")
         assert "fine-grid holds" in cap
+
+
+@pytest.mark.skipif(
+    not (REPO / "results/analysis/puncture/results.json").is_file(),
+    reason="committed puncture analysis not present",
+)
+def test_puncture_figure_real_data(pf, tmp_path):
+    data = pf.load_data(REPO / "results/analysis", tmp_path / "s", [], render=False)
+    out = pf.build(data, tmp_path, only=["fig10"], log=lambda *_: None)
+    info = out["infos"]["fig10_puncture"]
+    assert (tmp_path / "fig10_puncture.png").stat().st_size > 10_000
+    assert [a["t_c"] for a in info["a"]] == list(pf.PUNCT_CURVE_TS)
+    assert {3.0, 10.0} <= set(info["b"]) and len(info["b"][3.0]) == 10
+    assert set(info["c"]) == {25.0, 90.0, 130.0, 160.0}
+    assert set(info["d"]) == set(pf.PUNCT_W_V)
+    cap = pf.caption_fig10(info, data)
+    assert cap.startswith("**Figure 10") and "not** separator puncture strength" in cap
+    assert not pf.re.search(r"\bD\d{2}\b", cap)  # no decision IDs on screen
 
 
 def test_summary_links_presentation(tmp_path):

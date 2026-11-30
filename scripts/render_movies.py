@@ -20,9 +20,10 @@ Clips (CLIPS below; paths relative to the project root, frames of the DCD):
 - pore: the 40-chain 5 nm slit pore at 160 C, side view with periodic images along y and
   z (gap | film | gap | film | gap), beads coloured by depth from the film mid-plane so
   the surface layers stand out.
-- punct_25C_v3, punct_25C_v10, punct_25C_v100, punct_160C_v10: puncture (D57) of the
-  rep441 film clamped beyond 8 nm (the c1 runs), a 2.5 nm slice through the indenter axis seen side on, chains coloured,
-  the indenter (R 2 nm sphere + shaft) drawn in grey, and a live force-depth plot. Depth,
+- punct_25C_v3, punct_25C_v10, punct_160C_v3, punct_160C_v10: puncture (D57) of the
+  rep441 film clamped beyond 8 nm (the w1 runs, fix wall/region shaft), a 2.5 nm slice
+  through the indenter axis seen side on, chains coloured, the indenter (R 2 nm sphere +
+  the deck's shaft cylinder, 1.7 nm) drawn in grey, and a live force-depth plot. Depth,
   force and break-through come from ``sepsim analyze puncture --out results/analysis/
   puncture_movies`` (its results.json), so the movie shows the same numbers as the analysis.
 
@@ -179,9 +180,9 @@ CLIPS["pres_pore_gamma"] = {
     "fov": 1.3,
     "inset": "gamma",
 }
-PUNCT_JSON = "results/analysis/puncture_movies/results.json"  # the clamped (c1) runs
-for _t, _v in ((25, 3), (25, 10), (25, 100), (160, 10)):
-    _run = f"results/runs/pe_cg_film_{_t}C_n640_c240_s1_rep441/puncture_{_t}C_v{_v}_R2nm_c1"
+PUNCT_JSON = "results/analysis/puncture_movies/results.json"  # the clamped wall-shaft (w1) runs
+for _t, _v in ((25, 3), (25, 10), (160, 3), (160, 10)):
+    _run = f"results/runs/pe_cg_film_{_t}C_n640_c240_s1_rep441/puncture_{_t}C_v{_v}_R2nm_w1"
     CLIPS[f"punct_{_t}C_v{_v}"] = {
         "dcd": f"{_run}/puncture.dcd",
         "title": f"puncture, {_t} °C, {_v} m/s, R 2 nm, clamped beyond 8 nm",
@@ -228,7 +229,8 @@ def parse_args(argv=None):
 
 def puncture_series(clip, root):
     """The clip's run in the puncture analysis: per-DCD-frame time, tip centre and depth,
-    the force-depth curve, the indenter radius and axis offset, and the break depth."""
+    the force-depth curve, the indenter radius and axis offset, the shaft radius (the
+    deck's ``region shaftr cylinder``; R for a cone-shaft deck) and the break depth."""
     import json
 
     import numpy as np
@@ -250,21 +252,39 @@ def puncture_series(clip, root):
         "depth": np.array(c["depth_nm"]),
         "force": np.array(c["force_smooth_nN"]),
         "r_a": 10.0 * run["r_nm"],
+        "shaft_a": shaft_radius(run_dir / "in.puncture", 10.0 * run["r_nm"]),
         "offset_a": 10.0 * np.array(run["offset_nm"]),
         "d_break": (run.get("break") or {}).get("d_break_nm"),
     }
 
 
+def shaft_radius(deck, default):
+    """Radius (Å) of the shaft cylinder in a wall/region-shaft deck (``region shaftr
+    cylinder z x y R lo hi ...``, from the tip centre up); ``default`` if there is none."""
+    try:
+        lines = deck.read_text(errors="replace").splitlines()
+    except OSError:
+        return default
+    for line in lines:
+        t = line.split("#", 1)[0].split()
+        if t[:4] == ["region", "shaftr", "cylinder", "z"] and len(t) > 6:
+            return float(t[6])
+    return default
+
+
 def add_indenter(series, cell):
     """A second pipeline drawing the indenter at the tip centre of each frame: a grey
-    sphere of radius R plus a shaft of overlapping spheres up to 15 nm above it."""
+    sphere of radius R (the tip) plus the shaft, overlapping spheres of the shaft radius
+    from the tip centre up to 15 nm above it."""
     import numpy as np
     from ovito.data import DataCollection
     from ovito.pipeline import Pipeline, PythonSource
 
     xy = cell[:2, 3] + np.diag(cell[:2, :3]) / 2 + series["offset_a"]
-    r = series["r_a"]
-    dz = np.arange(0.0, 150.0 + 1e-9, r / 4)
+    r, rs = series["r_a"], series["shaft_a"]
+    dz = np.concatenate([[0.0], np.arange(0.0, 150.0 + 1e-9, rs / 4)])
+    rad = np.full(len(dz), rs)
+    rad[0] = r  # the tip
 
     def source(frame, data: DataCollection):
         i = series["k"].index(frame) if frame in series["k"] else min(frame, len(series["k"]) - 1)
@@ -273,7 +293,7 @@ def add_indenter(series, cell):
         pos[:, 2] = series["zc"][i] + dz
         p = data.create_particles(count=len(dz))
         p.create_property("Position", data=pos)
-        p.create_property("Radius", data=np.full(len(dz), r))
+        p.create_property("Radius", data=rad)
         p.create_property("Color", data=np.tile([0.62, 0.64, 0.68], (len(dz), 1)))
         p.create_property("Transparency", data=np.full(len(dz), 0.35))
 

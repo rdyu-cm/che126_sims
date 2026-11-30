@@ -29,7 +29,9 @@ caption per figure) into ``results/presentation/`` by default (appendix figures 
 - ``fig9_local_slopes``: rho, alpha_V (adjacent-pair and 3-point slopes), kappa_T, Rg and
   pore gamma at every sweep temperature with Birge-scaled errors (rho and kappa_T from the
   sweep holds plus the ``fine_<T>C`` holds where a system has them), and the table
-  ``<out>/fig9_local_slopes.csv`` (values, both slopes, source sweep / fine).
+  ``<out>/fig9_local_slopes.csv`` (values, both slopes, source sweep / fine);
+- ``fig10_puncture``: clamped CG PE film puncture (``<analysis>/puncture/results.json``):
+  force-depth curves, F_peak vs T and vs speed, work to break-through vs T.
 
 Inputs: ``<analysis>/<system>/<stage>/results.json``, ``systems/*/manifest.yaml`` and
 ``data.lmp``, the run ``progress.json`` copies (``results/run_sidecars``,
@@ -4474,6 +4476,158 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
     return save(fig, out, "fig9_local_slopes"), info
 
 
+# ------------------------------------------------------------------ fig10 puncture
+PUNCT_CURVE_TS = HOLD_TS  # (a) force-depth curves at these T (3 m/s, w1 run)
+PUNCT_CURVE_V = 3.0
+PUNCT_W_V = (3.0, 10.0)  # (d) work to break-through at these speeds
+
+
+def _v_style(v: float) -> dict:
+    """Indentation speed: marker and a light -> dark CG blue."""
+    order = (0.3, 1.0, 3.0, 10.0)
+    k = order.index(v) if v in order else len(order) - 1
+    return {
+        "marker": "vDos"[k],
+        "color": plt.get_cmap("Blues")(0.45 + 0.55 * k / (len(order) - 1)),
+        "label": f"{v:g} m/s",
+    }
+
+
+def _punct_pooled(res: dict, key: str) -> dict[float, list[tuple]]:
+    """Speed -> sorted (T, mean, sd, n) of the pooled ``summary[key]`` (R 2 nm)."""
+    out: dict[float, list[tuple]] = {}
+    for p in res.get("pooled") or []:
+        m = g(p, "summary", key) or {}
+        if m.get("mean") is None or p.get("t_c") is None or p.get("v_m_s") is None:
+            continue
+        out.setdefault(float(p["v_m_s"]), []).append(
+            (float(p["t_c"]), float(m["mean"]), float(m.get("sd") or 0.0), int(m.get("n") or 1))
+        )
+    return {v: sorted(rows) for v, rows in sorted(out.items())}
+
+
+def _punct_vs_t(ax, by_v: dict, speeds, info_key: str, info: dict) -> None:
+    for v in speeds:
+        rows = by_v.get(v) or []
+        if len(rows) < 2:  # a speed at one temperature is not a T trend
+            continue
+        st = _v_style(v)
+        t, m, sd, n = (np.array(c, float) for c in zip(*rows, strict=True))
+        ax.errorbar(
+            t,
+            m,
+            np.where(n > 1, sd, 0.0),
+            fmt=st["marker"] + "-",
+            color=st["color"],
+            mec="0.2",
+            mew=0.6,
+            ms=7,
+            lw=1.6,
+            label=st["label"],
+        )
+        info.setdefault(info_key, {})[v] = [list(r) for r in rows]
+    ax.set_xlabel("T (°C)")
+    ax.legend(title="speed", loc="upper right", ncols=2, fontsize=9, columnspacing=0.8)
+
+
+def fig10_puncture(data: dict, out: Path) -> tuple[list[Path], dict]:
+    fig, axes = plt.subplots(2, 2, figsize=FIG22, layout="constrained")
+    res = data.get("puncture") or {}
+    info: dict = {"runs": len(res.get("runs") or []), "pooled": len(res.get("pooled") or [])}
+    h = [r["thickness_nm"] for r in res.get("runs") or [] if r.get("thickness_nm")]
+    info["h_nm"] = [min(h), max(h)] if h else None
+    titles = (
+        f"Force–depth, {PUNCT_CURVE_V:g} m/s",
+        r"Peak force $F_{peak}$ vs T",
+        r"$F_{peak}$ vs indentation speed",
+        "Work to break-through vs T",
+    )
+    for ax, letter, title in zip(axes.flat, "abcd", titles, strict=True):
+        panel_label(ax, letter, title)
+    if not res.get("runs"):
+        for ax in axes.flat:
+            no_data(ax, "no puncture results.json", pending=True)
+        info["pending"] = True
+        return save(fig, out, "fig10_puncture"), info
+    ax = axes[0, 0]
+    info["a"] = []
+    for t in PUNCT_CURVE_TS:
+        run = next(
+            (
+                r
+                for r in res["runs"]
+                if r.get("t_c") == t and r.get("v_m_s") == PUNCT_CURVE_V and r.get("tag") == "w1"
+            ),
+            None,
+        )
+        c = g(run or {}, "curve", "curves") or {}
+        if not c.get("depth_nm"):
+            continue
+        d = np.array(c["depth_nm"], float)
+        ax.plot(d, c["force_nN"], color=t_color(t), lw=0.7, alpha=0.3)
+        ax.plot(d, c["force_smooth_nN"], color=t_color(t), lw=2.0, label=t_label(t))
+        db = g(run, "summary", "d_break_nm")
+        if db is not None:
+            ax.plot(
+                db, np.interp(db, d, c["force_smooth_nN"]), "v", color=t_color(t), mec="0.2", ms=8
+            )
+        info["a"].append(
+            {
+                "t_c": t,
+                "f_peak": g(run, "summary", "f_peak_nN"),
+                "d_break": db,
+                "thickness": run.get("thickness_nm"),
+            }
+        )
+    if info["a"]:
+        ax.axhline(0, color="0.6", lw=0.8)
+        ax.set_xlim(-1.0, 11.0)
+        ax.set_xlabel("depth d below the film top (nm)")
+        ax.set_ylabel("F (nN)")
+        ax.legend(title="T (▼ = break-through)", loc="upper right", fontsize=9)
+    else:
+        no_data(ax, f"no w1 force curves at {PUNCT_CURVE_V:g} m/s")
+    f_by_v = _punct_pooled(res, "f_peak_nN")
+    ax = axes[0, 1]
+    _punct_vs_t(ax, f_by_v, sorted(f_by_v), "b", info)
+    ax.set_ylabel(r"$F_{peak}$ (nN)")
+    ax.set_ylim(0, None)
+    ax = axes[1, 0]
+    by_t: dict[float, list[tuple]] = {}
+    for v, rows in f_by_v.items():
+        for t, m, sd, n in rows:
+            by_t.setdefault(t, []).append((v, m, sd, n))
+    info["c"] = {}
+    for t, rows in sorted(by_t.items()):
+        if len(rows) < 3:
+            continue
+        v, m, sd, n = (np.array(c, float) for c in zip(*sorted(rows), strict=True))
+        ax.errorbar(
+            v,
+            m,
+            np.where(n > 1, sd, 0.0),
+            fmt="o-",
+            color=t_color(t),
+            ms=6.5,
+            lw=1.6,
+            label=t_label(t),
+        )
+        info["c"][t] = [list(r) for r in sorted(rows)]
+    ax.set_xscale("log")
+    vs = sorted({v for rows in info["c"].values() for v, *_ in rows})
+    ax.set_xticks(vs, [f"{v:g}" for v in vs])
+    ax.minorticks_off()
+    ax.set_xlabel("indentation speed v (m/s)")
+    ax.set_ylabel(r"$F_{peak}$ (nN)")
+    ax.set_ylim(0, None)
+    ax.legend(title="T", loc="upper left", fontsize=9)
+    ax = axes[1, 1]
+    _punct_vs_t(ax, _punct_pooled(res, "w_break_aJ"), PUNCT_W_V, "d", info)
+    ax.set_ylabel("W to break-through (aJ = nN·nm)")
+    ax.set_ylim(0, None)
+    return save(fig, out, "fig10_puncture"), info
+
+
 # ================================================================== captions
 def _join(items) -> str:
     return "; ".join(i for i in items if i) or "none yet"
@@ -5104,6 +5258,42 @@ def caption_fig9(info: dict, data: dict) -> str:
     )
 
 
+def caption_fig10(info: dict, data: dict) -> str:
+    head = "**Figure 10. Clamped puncture of a CG PE C240 melt film (R = 2 nm indenter).** "
+    if info.get("pending"):
+        return head + "Pending: no ``sepsim analyze puncture`` results.json yet."
+
+    def drop(v):  # F_peak at 25 and 160 C at speed v, measured points only
+        rows = {t: m for t, m, *_ in (info.get("b") or {}).get(v) or []}
+        if 25.0 in rows and 160.0 in rows:
+            return f"{rows[25.0]:.2f} → {rows[160.0]:.2f} nN at {v:g} m/s"
+        return None
+
+    drops = _join([x for x in (drop(3.0), drop(10.0)) if x])
+    h = info.get("h_nm")
+    htxt = f"{h[0]:.1f}–{h[1]:.1f} nm" if h else "few-nm"
+    return (
+        head + "A spherical tip (radius 2 nm) on a cylindrical shaft is pushed at constant speed"
+        f" through a {htxt} free-standing film (4×4×1 replicated, 640 chains), periodic in x"
+        " and y; beads more than 8 nm from the indenter axis are tethered in z (clamped)."
+        f" {info.get('runs', 0)} runs pooled at the same T and speed ({info.get('pooled', 0)}"
+        " points; mean ± sd where a point has repeat runs at shifted positions, otherwise one"
+        " run). (a) Force on the indenter (tip + shaft) vs tip depth below the far-field film"
+        " top at 3 m/s (one run per T; thin = raw, thick = 0.5 nm moving average; ▼ ="
+        " break-through: force below half the peak and the space ahead of the tip clear)."
+        " (b) Peak force vs T at every speed measured at two or more temperatures"
+        + (f" ({drops})" if drops else "")
+        + ". (c) Peak force vs speed at the temperatures with three or more speeds. (d) Work"
+        " W = ∫F dd from contact to break-through vs T (1 aJ = 1 nN·nm = 144 kcal/mol)."
+        " Lines join measured points. Caveats: an amorphous melt film a few nm thick (no"
+        " crystallinity), so this is the post-shutdown limit of a molten separator, **not**"
+        " separator puncture strength; indentation speeds are orders of magnitude above test"
+        " rates (and CG time runs ≈4× fast), so the forces are rate-inflated viscous forces;"
+        " the CG bonds are harmonic and never break, so the film parts by chain pull-out and"
+        " flow, not chain scission."
+    )
+
+
 CAPTIONS = {
     "fig1_models": caption_fig1,
     "fig2_equilibration": caption_fig2,
@@ -5114,6 +5304,7 @@ CAPTIONS = {
     "fig7_mechanics": caption_fig7,
     "fig8_holes": caption_fig8,
     "fig9_local_slopes": caption_fig9,
+    "fig10_puncture": caption_fig10,
 }
 # appendix figures (``<out>/appendix/``): name -> (parent figure, caption); their info is
 # ``infos[parent]["appendix"][name]``
@@ -5196,6 +5387,7 @@ FIGURES = {
     "fig7": ("fig7_mechanics", fig7_mechanics),
     "fig8": ("fig8_holes", fig8_holes),
     "fig9": ("fig9_local_slopes", fig9_local_slopes),
+    "fig10": ("fig10_puncture", fig10_puncture),
 }
 
 
@@ -5220,6 +5412,7 @@ def load_data(
         "out": out or ROOT / "results" / "presentation",
         "render": render,
         "hole_preview": hole_preview,
+        "puncture": ss.load_json(analysis / "puncture" / "results.json"),
     }
     try:
         data["ctx"] = ss.build_context(roots, analysis, systems)
