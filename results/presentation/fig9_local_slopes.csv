@@ -713,15 +713,33 @@ pe_cg_pore_w5nm_n320_c240_s1_rep222,pe,cg,dgamma_dT,slope_central3,120,110,130,-
 pe_cg_pore_w5nm_n320_c240_s1_rep222,pe,cg,dgamma_dT,slope_central3,130,120,140,-0.00815823,0.0575578,1.33974,0.0771123,mN m^-1 K^-1,step+step,sweep,
 pe_cg_pore_w5nm_n320_c240_s1_rep222,pe,cg,dgamma_dT,slope_central3,140,130,150,-0.0586687,0.0486339,1.33974,0.0651566,mN m^-1 K^-1,step+step,sweep,
 pe_cg_pore_w5nm_n320_c240_s1_rep222,pe,cg,dgamma_dT,slope_central3,150,140,160,-0.0302298,0.0470908,1.33974,0.0630892,mN m^-1 K^-1,step+step,sweep,
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,25,25,25,34.4103,0.397083,1,0.397083,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 0.0181
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,90,90,90,30.5933,0.203035,1,0.203035,mN m^-1,step,sweep,quadratic chi2_red 0.0181
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,130,130,130,28.2718,0.211575,1,0.211575,mN m^-1,step,sweep,quadratic chi2_red 0.0181
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,160,160,160,26.6279,0.207988,1,0.207988,mN m^-1,step,sweep,quadratic chi2_red 0.0181
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,57.5,25,90,-0.0587237,0.00686124,1,0.00686124,mN m^-1 K^-1,hold+step,sweep,
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,110,90,130,-0.0580369,0.0073309,1,0.0073309,mN m^-1 K^-1,step+step,sweep,
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,145,130,160,-0.054795,0.00988957,1,0.00988957,mN m^-1 K^-1,step+step,sweep,
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,90,25,130,-0.058462,0.00428507,1,0.00428507,mN m^-1 K^-1,hold+step,sweep,
-pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,130,90,160,-0.0566475,0.00415227,1,0.00415227,mN m^-1 K^-1,step+step,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,25,25,25,34.4103,0.397083,1.8084,0.718085,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,55,55,55,32.4505,0.23166,1.8084,0.418934,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,75,75,75,31.615,0.166575,1.8084,0.301234,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,90,90,90,30.5933,0.203035,1.8084,0.367169,mN m^-1,step,sweep,quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,110,110,110,29.0853,0.15199,1.8084,0.274858,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,120,120,120,29.6375,0.225277,1.8084,0.40739,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,130,130,130,28.2718,0.211575,1.8084,0.382612,mN m^-1,step,sweep,quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,140,140,140,27.3944,0.141714,1.8084,0.256276,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,150,150,150,27.0803,0.129197,1.8084,0.233639,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,gamma,value,160,160,160,26.6279,0.207988,1.8084,0.376126,mN m^-1,step,sweep,quadratic chi2_red 3.27
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,40,25,55,-0.0653276,0.015324,1.8084,0.0277118,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,65,55,75,-0.0417762,0.0142665,1.8084,0.0257996,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,82.5,75,90,-0.0681123,0.0175082,1.8084,0.0316617,mN m^-1 K^-1,hold+step,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,100,90,110,-0.0753996,0.0126811,1.8084,0.0229325,mN m^-1 K^-1,step+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,115,110,120,0.0552256,0.0271754,1.8084,0.049144,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,125,120,130,-0.136574,0.0309053,1.8084,0.055889,mN m^-1 K^-1,hold+step,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,135,130,140,-0.0877408,0.0254651,1.8084,0.046051,mN m^-1 K^-1,step+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,145,140,150,-0.0314104,0.0191767,1.8084,0.0346792,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_adjacent,155,150,160,-0.0452338,0.0244849,1.8084,0.0442784,mN m^-1 K^-1,hold+step,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,55,25,75,-0.0559071,0.00861214,1.8084,0.0155742,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,75,55,90,-0.0530631,0.0088012,1.8084,0.0159161,mN m^-1 K^-1,hold+step,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,90,75,110,-0.0722765,0.00644272,1.8084,0.011651,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,110,90,120,-0.0318579,0.010109,1.8084,0.0182811,mN m^-1 K^-1,step+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,120,110,130,-0.0406743,0.0130254,1.8084,0.0235552,mN m^-1 K^-1,hold+step,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,130,120,140,-0.112157,0.0133072,1.8084,0.0240647,mN m^-1 K^-1,hold+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,140,130,150,-0.0595756,0.0123951,1.8084,0.0224154,mN m^-1 K^-1,step+hold,sweep,
+pe_cg_pore_w5nm_n640_c240_s1_rep441,pe,cg,dgamma_dT,slope_central3,150,140,160,-0.0383221,0.0125839,1.8084,0.0227567,mN m^-1 K^-1,hold+step,sweep,
 pe_ua_pore_w5nm_n40_c240_s1,pe,ua,gamma,value,25,25,25,32.2553,1.85035,1,1.85035,mN m^-1,hold,sweep,hold (no step at this T); quadratic chi2_red 0.47
 pe_ua_pore_w5nm_n40_c240_s1,pe,ua,gamma,value,35,35,35,28.9439,6.91898,1,6.91898,mN m^-1,step,sweep,quadratic chi2_red 0.47
 pe_ua_pore_w5nm_n40_c240_s1,pe,ua,gamma,value,45,45,45,36.5261,5.27985,1,5.27985,mN m^-1,step,sweep,quadratic chi2_red 0.47

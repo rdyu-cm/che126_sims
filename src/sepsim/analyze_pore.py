@@ -207,6 +207,49 @@ def _per_t(rows: list[dict]) -> list[dict]:
     return [pts[t] for t in sorted(pts)]
 
 
+HOLD_STAGE_RE = re.compile(r"pore_(\d+(?:\.\d+)?)C")  # single-hold pore runs, e.g. pore_55C
+
+
+def pooled_sweep(stages: dict[str, dict]) -> dict | None:
+    """Heating-sweep gamma(T) of one pore system pooled over its analyses (``stages``:
+    stage name -> results.json): the step/hold rows of ``pore`` plus the holds of the
+    single-hold ``pore_<T>C`` analyses of the same system. ``points``: one row per set T
+    (a hold wins over a step, a ``pore`` hold over a ``pore_<T>C`` one); ``fit``: the
+    sweep fit (:func:`gamma_fit`) over them, the stored ``fits.sweep`` when there are no
+    ``pore_<T>C`` holds; ``segments``: the ``pore`` segments plus the added holds (each
+    row with its ``stage``); ``stages``: the analyses the points come from. None without
+    a ``pore`` analysis."""
+    main = stages.get("pore")
+    if not isinstance(main, dict):
+        return None
+    segs = [dict(r, stage="pore") for r in main.get("segments") or []]
+    extra = []
+    for name, res in stages.items():
+        if not HOLD_STAGE_RE.fullmatch(name) or not isinstance(res, dict):
+            continue
+        if res.get("system") not in (None, main.get("system")):
+            continue
+        extra += [
+            dict(r, stage=name)
+            for r in res.get("segments") or []
+            if r.get("kind") == "hold" and (r.get("stats") or {}).get("gamma")
+        ]
+    extra.sort(key=lambda r: r["t_set_c"])
+    done = [r for r in segs if r.get("kind") in ("step", "hold") and r.get("done")]
+    # _per_t keeps the last row per T: steps, then the added holds, then the pore holds
+    points = _per_t(
+        [r for r in done if r["kind"] == "step"]
+        + [r for r in extra if r.get("done")]
+        + [r for r in done if r["kind"] == "hold"]
+    )
+    return {
+        "segments": segs + extra,
+        "points": points,
+        "fit": gamma_fit(points) if extra else (main.get("fits") or {}).get("sweep"),
+        "stages": list(dict.fromkeys(["pore", *(r["stage"] for r in points)])),
+    }
+
+
 # --------------------------------------------------------------------------- bulk reference
 
 

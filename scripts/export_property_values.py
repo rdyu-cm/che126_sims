@@ -13,7 +13,11 @@ Nothing is recomputed: values are copied as stored, in the units results.json us
 (lengths Å, energies kcal/mol per system, pressures atm, times ps; hole radii Å and hole
 times ns). The few exceptions are labelled in ``source_key``: the bulk modulus K = 1/κ_T,
 α_L's error (= α_V error / 3), the hole area and centroid drift at t0/end and the end
-value of the secant Poisson curve (read off the stored per-frame/curve data).
+value of the secant Poisson curve (read off the stored per-frame/curve data), and the
+pore heating-sweep dγ/dT, γ(25 °C) and −dγ/dT of a pore with single-hold ``pore_<T>C``
+analyses: refitted over the ``pore`` points plus those holds
+(``sepsim.analyze_pore.pooled_sweep``, the analysis' own fit), "pooled" in ``source_key``
+and the point count in ``note``.
 
 Every row belongs to a "Computed" property of ``docs/property_table.md`` (``property`` is
 the table's name verbatim), except the equilibration checks (D47, D24, drift flags,
@@ -46,6 +50,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+
+from sepsim.analyze_pore import pooled_sweep
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -603,7 +609,24 @@ def export_hold(ex: Exporter, d: dict, ctx: dict) -> None:
     add_kappa_k(ex, n)
 
 
-def export_pore(ex: Exporter, d: dict, ctx: dict) -> None:
+def _pooled_note(ex: Exporter, start: int, pool: dict, what: str = "") -> None:
+    """Mark the rows emitted since ``start`` as from the pooled sweep fit (``what``
+    prefixes the source note) and note its points."""
+    f = pool["fit"]
+    src = f" ({what}pooled with {', '.join(pool['stages'][1:])})"
+    note = (
+        f"pooled fit over {f['n']} temperatures ({', '.join(pool['stages'])}),"
+        f" chi2_red {f['chi2_red']:.3g}"
+    )
+    for row in ex.rows[start:]:
+        row["note"] = "; ".join(x for x in (row["note"], note) if x)
+        row["source_key"] += src
+
+
+def export_pore(ex: Exporter, d: dict, ctx: dict, pool: dict | None = None) -> None:
+    """``pool``: :func:`pooled_sweep` of the system; with more stages than ``pore`` its
+    fit replaces the stored heating-sweep fit (dgamma/dT, gamma(25 C), -dgamma/dT)."""
+    pooled = bool(pool and len(pool["stages"]) > 1 and pool["fit"])
     segs = d.get("segments") or []
     seg_ctx = {}
     seg_ignore = [
@@ -633,17 +656,24 @@ def export_pore(ex: Exporter, d: dict, ctx: dict) -> None:
     fits = d.get("fits") or {}
     for branch in ("sweep", "cool"):
         f = fits.get(branch)
+        base = f"fits.{branch}"
+        if branch == "sweep" and pooled:
+            ex.record(f, base, ctx, [], [r".*"])  # superseded by the pooled fit
+            f = pool["fit"]
         if isinstance(f, dict):
             c = window(ctx | {"segment": f"fit ({branch} branch)"}, f.get("window_c"))
+            start = len(ex.rows)
             ex.record(
                 f,
-                f"fits.{branch}",
+                base,
                 c,
                 [
                     Rule(r"dgamma_dT_mN_mK", DGDT, "dgamma/dT", "mN/(m K)", "err", "fit_err"),
                     Rule(r"gamma_25c_mN_m", DGDT, "gamma(25 C) from the fit", "mN/m"),
                 ],
             )
+            if branch == "sweep" and pooled:
+                _pooled_note(ex, start, pool)
     th = d.get("thermal") or {}
     for k, a in enumerate(th.get("alpha") or []):
         c = window(ctx | {"segment": "fit"}, a.get("window_c"))
@@ -682,16 +712,22 @@ def export_pore(ex: Exporter, d: dict, ctx: dict) -> None:
             [r"(pe|etotal|gamma|plateau|film_gibbs_A|bulk_density)\.\w+|area_A2|lx_A"],
         )
     se = th.get("surface_entropy_mJ_m2K")
+    sweep_fit = pool["fit"] if pooled else fits.get("sweep") or {}
+    base = "thermal.surface_entropy_mJ_m2K"
+    if isinstance(se, dict) and pooled:
+        ex.record(se, base, ctx, [], [r".*"])  # superseded by the pooled fit
+        se = {"mean": -sweep_fit["dgamma_dT_mN_mK"], "err": sweep_fit["err"]}
     if isinstance(se, dict):
-        c = window(
-            ctx | {"segment": "fit (sweep branch)"}, (fits.get("sweep") or {}).get("window_c")
-        )
+        c = window(ctx | {"segment": "fit (sweep branch)"}, sweep_fit.get("window_c"))
+        start = len(ex.rows)
         ex.record(
             se,
-            "thermal.surface_entropy_mJ_m2K",
+            base,
             c,
             [Rule(r"mean", S_ENT, "-dgamma/dT", "mJ/(m² K)", "err", "fit_err")],
         )
+        if pooled:
+            _pooled_note(ex, start, pool, "-dgamma/dT of fits.sweep ")
     ex.record(d.get("pore"), "pore", ctx, [], [r".*"])  # build geometry: inputs, not results
 
 
@@ -916,7 +952,16 @@ def export(analysis_dir: Path, systems_dir: Path, runs_dir: Path | None = None) 
             continue
         meta = system_meta(sid, load_yaml(systems_dir / sid / "manifest.yaml"))
         ctx = {"system": sid, **meta, "stage": stage, "stage_kind": sk}
-        EXPORTERS[sk](ex, data, ctx)
+        if stage == "pore":  # gamma(T) pooled with the single-hold pore_<T>C analyses
+            stages = {stage: data}
+            for g in sorted(f.parent.parent.glob("pore_*/results.json")):
+                try:
+                    stages[g.parent.name] = json.loads(g.read_text())
+                except (OSError, ValueError):
+                    continue
+            EXPORTERS[sk](ex, data, ctx, pooled_sweep(stages))
+        else:
+            EXPORTERS[sk](ex, data, ctx)
         ex.finish_file(data, stage)
         export_progress(ex, runs_dir, data, ctx)
     return ex

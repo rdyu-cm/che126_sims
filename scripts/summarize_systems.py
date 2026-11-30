@@ -43,6 +43,7 @@ from pathlib import Path
 import yaml
 
 from sepsim.analysis.chain import MELT_C_INF_500K, msid_check
+from sepsim.analyze_pore import pooled_sweep
 from sepsim.progress import D47_ACF, D47_MSD_RG2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1514,7 +1515,9 @@ def _tensile_rows(rows: dict, stage: str, res: dict) -> None:
             _put(rows, (base, rate or 0), lab, "tensile", run.get("t_c"), v, f"`{stage}`")
 
 
-def _pore_rows(rows: dict, stage: str, res: dict) -> None:
+def _pore_rows(rows: dict, stage: str, res: dict, pool: dict | None = None) -> None:
+    """``pool``: :func:`pooled_sweep` of the system; with ``pore_<T>C`` single holds its
+    fit replaces the stored heating-sweep dγ/dT fit."""
     src = f"`{stage}`"
     for h in res.get("holds") or []:
         t_c = h.get("t_c")
@@ -1557,7 +1560,13 @@ def _pore_rows(rows: dict, stage: str, res: dict) -> None:
         _put(rows, ("es", 0), "e_s, surface excess energy (mJ/m²)", None, pt.get("t_c"),
              fpm(pt.get("e_s_mJ_m2"), ".1f"), src)  # fmt: skip
     names = {"sweep": "heating sweep", "cool": "cooling branch"}
-    for branch, f in (res.get("fits") or {}).items():
+    fits = dict(res.get("fits") or {})
+    pooled = bool(pool and len(pool["stages"]) > 1 and pool["fit"])
+    if pooled:
+        fits["sweep"] = pool["fit"]
+        extra = ", ".join(f"`{x}`" for x in pool["stages"][1:])
+        names["sweep"] = f"heating sweep + the {extra} holds ({pool['fit']['n']} T)"
+    for branch, f in fits.items():
         if not isinstance(f, dict) or f.get("dgamma_dT_mN_mK") is None:
             continue
         name = names.get(branch, branch)
@@ -1631,7 +1640,8 @@ def property_rows(sid: str, ctx: dict) -> tuple[dict, bool]:
         elif kind == "tensile":
             _tensile_rows(rows, stage, res)
         elif kind == "pore" or "thermal" in res:
-            _pore_rows(rows, stage, res)
+            pool = pooled_sweep(ctx["analysis"][sid]) if stage == "pore" else None
+            _pore_rows(rows, stage, res, pool)
     runs = current_runs(ctx["runs"].get(sid, {}))
     for r in runs:
         if r["kind"] == "diffuse":

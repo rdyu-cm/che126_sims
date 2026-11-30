@@ -31,6 +31,7 @@ from sepsim.analyze_pore import (
     find_bulk_analysis,
     gamma_fit,
     gamma_series,
+    pooled_sweep,
     pore_window_stats,
 )
 from sepsim.cli import main
@@ -117,6 +118,53 @@ def test_gamma_fit_slope_and_birge():
         g["err_unscaled"] * np.sqrt(g["chi2_red"])
     )
     assert gamma_fit(pts[:2]) is None
+
+
+def _seg(kind, t, g, sem=0.3, done=True):
+    return {"kind": kind, "t_set_c": t, "done": done, "stats": {"gamma": {"mean": g, "sem": sem}}}
+
+
+def test_pooled_sweep_adds_single_holds_and_refits():
+    line = lambda t: 35.0 - 0.05 * (t - 25)
+    segs = [_seg("cool", 25.0, 99.0), _seg("hold", 25.0, line(25))]
+    for t in (90.0, 160.0):
+        segs += [_seg("step", t, line(t) + 5), _seg("hold", t, line(t))]
+    main = {"system": "p", "segments": segs, "fits": {"sweep": {"n": 3, "tag": "stored"}}}
+    # without single holds: the stored fit, untouched
+    alone = pooled_sweep({"pore": main, "sweep": {"segments": [_seg("hold", 50.0, 0.0)]}})
+    assert alone["fit"] == {"n": 3, "tag": "stored"} and alone["stages"] == ["pore"]
+    assert [p["t_set_c"] for p in alone["points"]] == [25.0, 90.0, 160.0]
+
+    def single(t, g, system="p"):  # a pore_<T>C analysis: relax, step, hold
+        rows = [{"kind": "relax", "t_set_c": t, "done": True}, _seg("step", t, g + 5)]
+        return {"system": system, "segments": [*rows, _seg("hold", t, g)]}
+
+    stages = {
+        "pore": main,
+        "pore_130C": single(130.0, line(130)),
+        "pore_55C": single(55.0, line(55)),
+        "pore_90C": single(90.0, 0.0),  # a pore hold at the same T wins
+        "pore_75C": single(75.0, 0.0, system="other"),  # another system: ignored
+        "pore_relax": single(100.0, 0.0),  # not a single-hold stage
+    }
+    pool = pooled_sweep(stages)
+    pts = [(p["t_set_c"], p["kind"], p["stage"]) for p in pool["points"]]
+    assert pts == [
+        (25.0, "hold", "pore"),
+        (55.0, "hold", "pore_55C"),
+        (90.0, "hold", "pore"),
+        (130.0, "hold", "pore_130C"),
+        (160.0, "hold", "pore"),
+    ]
+    assert pool["stages"] == ["pore", "pore_55C", "pore_130C"]
+    assert pool["fit"] == gamma_fit(pool["points"])  # the analysis' own fit, 5 points
+    assert pool["fit"]["n"] == 5 and pool["fit"]["window_c"] == [25.0, 160.0]
+    assert pool["fit"]["dgamma_dT_mN_mK"] == pytest.approx(-0.05, rel=1e-9)
+    assert pool["fit"]["gamma_25c_mN_m"] == pytest.approx(35.0, rel=1e-9)
+    # segments: every pore row plus the added holds (only holds, steps of the singles left out)
+    assert len(pool["segments"]) == len(segs) + 3
+    assert {r["kind"] for r in pool["segments"][len(segs) :]} == {"hold"}
+    assert pooled_sweep({"pore_55C": single(55.0, 1.0)}) is None
 
 
 def _tanh_film(lz=120.0, h=30.0, delta=3.0, rp=0.83, n_bins=480):

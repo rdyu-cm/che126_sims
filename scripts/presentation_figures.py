@@ -71,6 +71,7 @@ import validity
 
 from sepsim.analysis.stats import timeseries_mean
 from sepsim.analysis.thermo import isothermal_compressibility, thermal_expansion
+from sepsim.analyze_pore import pooled_sweep
 from sepsim.build.datafile import read_data_file
 
 ROOT = ss.ROOT
@@ -274,7 +275,9 @@ def superseded(sid: str, ids) -> bool:
 
 def find_series(data: dict, kind: str, stage: str) -> list[dict]:
     """Series of systems of ``kind`` that have ``<analysis>/<sid>/<stage>/results.json``
-    (``stage`` may be a prefix ending in ``_``, e.g. ``tensile_``)."""
+    (``stage`` may be a prefix ending in ``_``, e.g. ``tensile_``). Pore series
+    (``stage`` "pore") also carry ``gamma``: gamma(T) pooled with the single-hold
+    ``pore_<T>C`` analyses (:func:`sepsim.analyze_pore.pooled_sweep`)."""
     ana = data["analysis"]
     out = []
     for sid in sorted(ana, key=_order):
@@ -286,7 +289,8 @@ def find_series(data: dict, kind: str, stage: str) -> list[dict]:
         else:
             stages = {stage: ana[sid][stage]} if stage in ana[sid] else {}
         if stages:
-            out.append(info | {"results": stages})
+            pool = {"gamma": pooled_sweep(ana[sid])} if stage == "pore" else {}
+            out.append(info | {"results": stages} | pool)
     return out
 
 
@@ -2658,14 +2662,14 @@ def _f5_gamma(ax, pores, info) -> None:
     panel_label(ax, "b", r"Surface tension $\gamma(T)$")
     info["b"] = {}
     for i, s in enumerate(pores):
-        res = s["results"]["pore"]
-        hs = hold_segments(res)
+        pool = s["gamma"]  # the pore holds plus the pore_<T>C single holds
+        hs = [x for x in pool["points"] if x["kind"] == "hold"]
         off = (i - (len(pores) - 1) / 2) * 3.0
         tc = np.array([x["t_set_c"] for x in hs])
         gm = np.array([g(x, "stats", "gamma", "mean") for x in hs], float)
         ge = np.array([g(x, "stats", "gamma", "sem") or 0 for x in hs], float)
         ax.errorbar(tc + off, gm, ge, fmt=s["marker"], color=s["color"], mfc=s["mfc"], ms=7)
-        fit = g(res, "fits", "sweep")
+        fit = pool["fit"]
         if fit and fit.get("line"):
             b, a = fit["line"]
             tt = np.array(fit["window_c"])
@@ -2677,6 +2681,9 @@ def _f5_gamma(ax, pores, info) -> None:
             "holds": list(zip(tc.tolist(), gm.tolist(), ge.tolist(), strict=True)),
             "dgdT": g(fit, "dgamma_dT_mN_mK"),
             "dgdT_err": g(fit, "err"),
+            "n_fit": g(fit, "n"),
+            "chi2_red": g(fit, "chi2_red"),
+            "single_holds": [h["t_set_c"] for h in hs if h["stage"] != "pore"],
         }
     for pol in _exp_polymers(pores):
         gl = EXPERIMENT.get(pol, {}).get("gamma_line")
@@ -4379,8 +4386,11 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
                 float(np.median([x for x in w if x])) / 1e3
             )
     for s in pores:
-        for prop, pts in pore_points(s["results"]["pore"]).items():
+        for prop, pts in pore_points({"segments": s["gamma"]["segments"]}).items():
             rows += local_slope_rows(s, prop, pts)
+        single = [x["t_set_c"] for x in s["gamma"]["points"] if x["stage"] != "pore"]
+        if single:
+            info.setdefault("single_holds", {})[pore_label(s)] = single
     csv_path = write_slope_csv(rows, out / SLOPE_CSV)
     info["csv"] = csv_path.name
     info["rows"] = len(rows)
@@ -5000,6 +5010,13 @@ def caption_fig5(info: dict, data: dict) -> str:
     b = info.get("b") or {}
     gam = _join(
         f"{k}: dγ/dT = {_fmt(v.get('dgdT'), '.3f')} ± {_fmt(v.get('dgdT_err'), '.3f')} mN m⁻¹ K⁻¹"
+        + (
+            f" over {v.get('n_fit')} temperatures, incl. the single-hold runs at"
+            f" {', '.join(f'{t:g}' for t in v['single_holds'])} °C (χ²<sub>red</sub>"
+            f" {_fmt(v.get('chi2_red'), '.3g')})"
+            if v.get("single_holds")
+            else ""
+        )
         for k, v in b.items()
     )
     gl = EXPERIMENT["pe"]["gamma_line"]
@@ -5213,6 +5230,10 @@ def caption_fig9(info: dict, data: dict) -> str:
         sv = list((info.get("birge") or {}).get(prop, {}).values())
         if sv:
             birge.append(f"{name} {min(sv):.1f}–{max(sv):.1f}")
+    single = _join(
+        f"{k} {', '.join(f'{t:g}' for t in v)} °C"
+        for k, v in (info.get("single_holds") or {}).items()
+    )
     fine = info.get("fine") or {}
     ftxt = ""
     if fine:
@@ -5231,7 +5252,8 @@ def caption_fig9(info: dict, data: dict) -> str:
         "**Figure 9. Properties at every sweep temperature.** One point per sweep"
         " temperature (25, 35, …, 85, 90, 100, …, 160 °C): the heating step's value where"
         " there is one, the hold otherwise (25 °C; the 4×4×1 pore has steps only at"
-        " 90/130/160 °C). Steps are short non-equilibrium windows: 5 / 2 / 1 ns (CG / UA /"
+        " 90/130/160 °C; in (e) also the holds of the single-temperature pore runs of"
+        f" {single}). Steps are short non-equilibrium windows: 5 / 2 / 1 ns (CG / UA /"
         f" AA), analysed over their second half ({wtxt}).{ftxt} (a) Density ρ; (b) α<sub>V</sub> ="
         " −d ln ρ/dT by two estimators: small open = adjacent pair (ln ρ<sub>i+1</sub> −"
         " ln ρ<sub>i</sub>)/(T<sub>i+1</sub> − T<sub>i</sub>) at the midpoint, filled + line ="
