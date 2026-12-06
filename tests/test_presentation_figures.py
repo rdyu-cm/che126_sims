@@ -436,7 +436,7 @@ def test_puncture_figure_real_data(pf, tmp_path):
     assert (tmp_path / "fig10_puncture.png").stat().st_size > 10_000
     assert [a["t_c"] for a in info["a"]] == list(pf.PUNCT_CURVE_TS)
     assert {3.0, 10.0} <= set(info["b"]) and len(info["b"][3.0]) == 10
-    assert set(info["c"]) == {25.0, 90.0, 130.0, 160.0}
+    assert {25.0, 90.0, 130.0, 160.0} <= set(info["c"])
     assert set(info["d"]) == set(pf.PUNCT_W_V)
     cap = pf.caption_fig10(info, data)
     assert cap.startswith("**Figure 10") and "not** separator puncture strength" in cap

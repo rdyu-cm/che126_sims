@@ -4893,7 +4893,7 @@ def fig10_puncture(data: dict, out: Path) -> tuple[list[Path], dict]:
     ax.set_xlabel("indentation speed v (m/s)")
     ax.set_ylabel(r"$F_{peak}$ (nN)")
     ax.set_ylim(0, None)
-    ax.legend(title="T", loc="upper left", fontsize=9)
+    ax.legend(title="T", loc="upper left", fontsize=9, ncol=3)
     ax = axes[1, 1]
     _punct_vs_t(ax, _punct_pooled(res, "w_break_aJ"), PUNCT_W_V, "d", info)
     ax.set_ylabel("W to break-through (aJ = nN·nm)")

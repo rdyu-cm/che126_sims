@@ -1,6 +1,31 @@
 # Puncture analysis (D57)
 
-Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), nN; depth d = tip bottom below the far-field film top at t0, nm. F_peak = maximum of a 0.5 nm moving average (d_peak: largest raw F in that window); contact = first smoothed F above max(3 SD of the settle rows, 1% F_peak). Break-through needs (i) smoothed F < 50% F_peak after the peak over 0.5 nm and (iii) ≤ 2 beads ahead of the tip (r < R/2, 10 Å) for 3 frames; (ii) tip below the far-field bottom surface is reported. W = ∫F dd from contact (1 aJ = 1 nN·nm = 143.9 kcal/mol).
+Generated 2026-12-06T00:07:55+00:00. F = z force on the indenter (tip + shaft), nN; depth d = tip bottom below the far-field film top at t0, nm. F_peak = maximum of a 0.5 nm moving average (d_peak: largest raw F in that window); contact = first smoothed F above max(3 SD of the settle rows, 1% F_peak). Break-through needs (i) smoothed F < 50% F_peak after the peak over 0.5 nm and (iii) ≤ 2 beads ahead of the tip (r < R/2, 10 Å) for 3 frames; (ii) tip below the far-field bottom surface is reported. W = ∫F dd from contact (1 aJ = 1 nN·nm = 143.9 kcal/mol).
+
+## pe_cg_film_110C_n640_c240_s1_rep441 / puncture_110C_v0.3_R2nm_w1
+
+- 110 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_110C_n640_c240_s1_rep441/puncture_110C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.61 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.16 |
+| F_peak | 0.5 nN (500 pN) |
+| d_peak (nm) | 5.54 |
+| shaft share of F at the peak | 5.9% |
+| (i) force break d (nm) | 6.64 |
+| (iii) clear ahead d (nm) | 6.69 |
+| (ii) tip below bottom surface d (nm) | 6.61 |
+| **d_break** (i and iii, nm) | 6.69 |
+| deflection contact → break (nm) | 6.85 |
+| W to peak | 1.52 aJ (219 kcal/mol) |
+| W to break | 2.03 aJ (292 kcal/mol) |
+| re-seal | not resealed (free radius 1.21 nm at the end) |
+| T set / all / near / far (K) | 383.1 / 383.2 / 383.8 / 383.1 |
+| beads inside the indenter (max) | 29 (0.057%) |
+| max bond stretch (before contact) | 35.0% (30.5%) |
+| film edge z drift, max (nm) | 0.03 |
+| z span max / Lz data (Å) | 93.4 / 115.8; Lz growth 0.0 Å |
 
 ## pe_cg_film_110C_n640_c240_s1_rep441 / puncture_110C_v10_R2nm_w1
 
@@ -102,6 +127,31 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | film edge z drift, max (nm) | 0.02 |
 | z span max / Lz data (Å) | 97.9 / 116.0; Lz growth 0.0 Å |
 
+## pe_cg_film_130C_n640_c240_s1_rep441 / puncture_130C_v0.3_R2nm_w1
+
+- 130 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_130C_n640_c240_s1_rep441/puncture_130C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.68 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.04 |
+| F_peak | 0.435 nN (435 pN) |
+| d_peak (nm) | 5.26 |
+| shaft share of F at the peak | 5.9% |
+| (i) force break d (nm) | 6.86 |
+| (iii) clear ahead d (nm) | 6.91 |
+| (ii) tip below bottom surface d (nm) | 6.68 |
+| **d_break** (i and iii, nm) | 6.91 |
+| deflection contact → break (nm) | 6.95 |
+| W to peak | 1.37 aJ (197 kcal/mol) |
+| W to break | 2.03 aJ (292 kcal/mol) |
+| re-seal | not resealed (free radius 1.24 nm at the end) |
+| T set / all / near / far (K) | 403.1 / 403.1 / 403.7 / 403.1 |
+| beads inside the indenter (max) | 31 (0.061%) |
+| max bond stretch (before contact) | 38.8% (30.5%) |
+| film edge z drift, max (nm) | 0.02 |
+| z span max / Lz data (Å) | 93.9 / 116.1; Lz growth 0.0 Å |
+
 ## pe_cg_film_130C_n640_c240_s1_rep441 / puncture_130C_v10_R2nm_w1
 
 - 130 °C, v 10 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 20.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_130C_n640_c240_s1_rep441/puncture_130C_v10_R2nm_w1`
@@ -177,6 +227,31 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | film edge z drift, max (nm) | 0.01 |
 | z span max / Lz data (Å) | 97.7 / 116.1; Lz growth 0.0 Å |
 
+## pe_cg_film_140C_n640_c240_s1_rep441 / puncture_140C_v0.3_R2nm_w1
+
+- 140 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_140C_n640_c240_s1_rep441/puncture_140C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.65 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.63 |
+| F_peak | 0.47 nN (470 pN) |
+| d_peak (nm) | 6.07 |
+| shaft share of F at the peak | 7.3% |
+| (i) force break d (nm) | 7.07 |
+| (iii) clear ahead d (nm) | 7.22 |
+| (ii) tip below bottom surface d (nm) | 6.65 |
+| **d_break** (i and iii, nm) | 7.22 |
+| deflection contact → break (nm) | 7.85 |
+| W to peak | 1.8 aJ (260 kcal/mol) |
+| W to break | 2.25 aJ (324 kcal/mol) |
+| re-seal | not resealed (free radius 1.13 nm at the end) |
+| T set / all / near / far (K) | 413.1 / 413.2 / 413.7 / 413.1 |
+| beads inside the indenter (max) | 35 (0.068%) |
+| max bond stretch (before contact) | 40.4% (35.8%) |
+| film edge z drift, max (nm) | 0.03 |
+| z span max / Lz data (Å) | 98.6 / 116.3; Lz growth 0.0 Å |
+
 ## pe_cg_film_140C_n640_c240_s1_rep441 / puncture_140C_v10_R2nm_w1
 
 - 140 °C, v 10 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 20.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_140C_n640_c240_s1_rep441/puncture_140C_v10_R2nm_w1`
@@ -226,6 +301,31 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | max bond stretch (before contact) | 36.3% (30.3%) |
 | film edge z drift, max (nm) | 0.03 |
 | z span max / Lz data (Å) | 99.9 / 116.3; Lz growth 0.0 Å |
+
+## pe_cg_film_150C_n640_c240_s1_rep441 / puncture_150C_v0.3_R2nm_w1
+
+- 150 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_150C_n640_c240_s1_rep441/puncture_150C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.68 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.17 |
+| F_peak | 0.424 nN (424 pN) |
+| d_peak (nm) | 4.73 |
+| shaft share of F at the peak | 4.2% |
+| (i) force break d (nm) | 6.73 |
+| (iii) clear ahead d (nm) | 6.68 |
+| (ii) tip below bottom surface d (nm) | 6.68 |
+| **d_break** (i and iii, nm) | 6.73 |
+| deflection contact → break (nm) | 6.90 |
+| W to peak | 1.1 aJ (159 kcal/mol) |
+| W to break | 1.87 aJ (270 kcal/mol) |
+| re-seal | not resealed (free radius 1.21 nm at the end) |
+| T set / all / near / far (K) | 423.1 / 423.2 / 423.6 / 423.1 |
+| beads inside the indenter (max) | 41 (0.080%) |
+| max bond stretch (before contact) | 35.2% (34.6%) |
+| film edge z drift, max (nm) | 0.02 |
+| z span max / Lz data (Å) | 96.4 / 116.4; Lz growth 0.0 Å |
 
 ## pe_cg_film_150C_n640_c240_s1_rep441 / puncture_150C_v10_R2nm_w1
 
@@ -632,6 +732,31 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | film edge z drift, max (nm) | 0.01 |
 | z span max / Lz data (Å) | 92.0 / 114.5; Lz growth 0.0 Å |
 
+## pe_cg_film_55C_n640_c240_s1_rep441 / puncture_55C_v0.3_R2nm_w1
+
+- 55 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_55C_n640_c240_s1_rep441/puncture_55C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.54 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.30 |
+| F_peak | 0.564 nN (564 pN) |
+| d_peak (nm) | 6.30 |
+| shaft share of F at the peak | 6.0% |
+| (i) force break d (nm) | 6.90 |
+| (iii) clear ahead d (nm) | 6.95 |
+| (ii) tip below bottom surface d (nm) | 6.54 |
+| **d_break** (i and iii, nm) | 6.95 |
+| deflection contact → break (nm) | 7.25 |
+| W to peak | 2.17 aJ (313 kcal/mol) |
+| W to break | 2.48 aJ (357 kcal/mol) |
+| re-seal | not resealed (free radius 1.18 nm at the end) |
+| T set / all / near / far (K) | 328.1 / 328.2 / 328.4 / 328.1 |
+| beads inside the indenter (max) | 40 (0.078%) |
+| max bond stretch (before contact) | 30.7% (25.8%) |
+| film edge z drift, max (nm) | 0.01 |
+| z span max / Lz data (Å) | 92.3 / 115.0; Lz growth 0.0 Å |
+
 ## pe_cg_film_55C_n640_c240_s1_rep441 / puncture_55C_v10_R2nm_w1
 
 - 55 °C, v 10 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 20.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_55C_n640_c240_s1_rep441/puncture_55C_v10_R2nm_w1`
@@ -683,6 +808,31 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | film edge z drift, max (nm) | 0.01 |
 | z span max / Lz data (Å) | 92.8 / 115.0; Lz growth 0.0 Å |
 
+## pe_cg_film_75C_n640_c240_s1_rep441 / puncture_75C_v0.3_R2nm_w1
+
+- 75 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_75C_n640_c240_s1_rep441/puncture_75C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.57 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.26 |
+| F_peak | 0.488 nN (488 pN) |
+| d_peak (nm) | 4.84 |
+| shaft share of F at the peak | 6.0% |
+| (i) force break d (nm) | 6.14 |
+| (iii) clear ahead d (nm) | 6.10 |
+| (ii) tip below bottom surface d (nm) | 6.57 |
+| **d_break** (i and iii, nm) | 6.14 |
+| deflection contact → break (nm) | 6.40 |
+| W to peak | 1.25 aJ (179 kcal/mol) |
+| W to break | 1.82 aJ (262 kcal/mol) |
+| re-seal | not resealed (free radius 1.23 nm at the end) |
+| T set / all / near / far (K) | 348.1 / 348.1 / 348.6 / 348.1 |
+| beads inside the indenter (max) | 39 (0.076%) |
+| max bond stretch (before contact) | 32.6% (28.6%) |
+| film edge z drift, max (nm) | 0.04 |
+| z span max / Lz data (Å) | 89.5 / 115.3; Lz growth 0.0 Å |
+
 ## pe_cg_film_75C_n640_c240_s1_rep441 / puncture_75C_v10_R2nm_w1
 
 - 75 °C, v 10 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 20.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_75C_n640_c240_s1_rep441/puncture_75C_v10_R2nm_w1`
@@ -733,6 +883,31 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | max bond stretch (before contact) | 32.6% (26.7%) |
 | film edge z drift, max (nm) | 0.01 |
 | z span max / Lz data (Å) | 92.8 / 115.3; Lz growth 0.0 Å |
+
+## pe_cg_film_90C_n640_c240_s1_rep441 / puncture_90C_v0.3_R2nm_w1
+
+- 90 °C, v 0.3 m/s, R 2 nm, K 1 kcal/mol/Å³, axis offset 0, 0 nm, travel 10.00 nm, thermostat nvt, boundary p p m; status finished; `/home/rdyu/projects/che126_sims/results/runs/pe_cg_film_90C_n640_c240_s1_rep441/puncture_90C_v0.3_R2nm_w1`
+- film thickness (far field, t0) 6.59 nm (puncture.dcd frame 0 (far field, 50% crossings))
+
+| quantity | value |
+|---|---|
+| contact depth (nm) | -0.32 |
+| F_peak | 0.493 nN (493 pN) |
+| d_peak (nm) | 4.78 |
+| shaft share of F at the peak | 5.9% |
+| (i) force break d (nm) | 6.48 |
+| (iii) clear ahead d (nm) | 6.53 |
+| (ii) tip below bottom surface d (nm) | 6.59 |
+| **d_break** (i and iii, nm) | 6.53 |
+| deflection contact → break (nm) | 6.85 |
+| W to peak | 1.33 aJ (192 kcal/mol) |
+| W to break | 2.12 aJ (305 kcal/mol) |
+| re-seal | not resealed (free radius 1.10 nm at the end) |
+| T set / all / near / far (K) | 363.1 / 363.2 / 363.6 / 363.1 |
+| beads inside the indenter (max) | 34 (0.066%) |
+| max bond stretch (before contact) | 33.3% (26.3%) |
+| film edge z drift, max (nm) | 0.02 |
+| z span max / Lz data (Å) | 91.4 / 115.5; Lz growth 0.0 Å |
 
 ## pe_cg_film_90C_n640_c240_s1_rep441 / puncture_90C_v10_R2nm_w1
 
@@ -817,22 +992,29 @@ Generated 2026-11-25T11:31:44+00:00. F = z force on the indenter (tip + shaft), 
 | 25 | 1 | 2 | 3 | 0.661 ± 0.0223 | 5.26 ± 0.50 | 7.56 ± 0.15 | 3.24 ± 0.0708 |
 | 25 | 3 | 2 | 3 | 0.782 ± 0.0382 | 5.92 ± 0.40 | 7.74 ± 0.13 | 3.98 ± 0.166 |
 | 25 | 10 | 2 | 1 | 1.14 | 5.95 | 9.00 | 7.17 |
+| 55 | 0.3 | 2 | 1 | 0.564 | 6.30 | 6.95 | 2.48 |
 | 55 | 3 | 2 | 1 | 0.687 | 6.14 | 7.44 | 3.25 |
 | 55 | 10 | 2 | 1 | 0.968 | 6.74 | 8.79 | 5.67 |
+| 75 | 0.3 | 2 | 1 | 0.488 | 4.84 | 6.14 | 1.82 |
 | 75 | 3 | 2 | 1 | 0.686 | 6.80 | 7.75 | 3.38 |
 | 75 | 10 | 2 | 1 | 0.872 | 7.30 | 9.00 | 5.1 |
+| 90 | 0.3 | 2 | 1 | 0.493 | 4.78 | 6.53 | 2.12 |
 | 90 | 1 | 2 | 1 | 0.499 | 4.44 | 6.64 | 2.25 |
 | 90 | 3 | 2 | 1 | 0.626 | 7.74 | 8.34 | 3.77 |
 | 90 | 10 | 2 | 1 | 0.802 | 4.74 | 8.19 | 4.47 |
+| 110 | 0.3 | 2 | 1 | 0.5 | 5.54 | 6.69 | 2.03 |
 | 110 | 3 | 2 | 1 | 0.627 | 5.89 | 7.14 | 2.84 |
 | 110 | 10 | 2 | 1 | 0.782 | 7.79 | 8.54 | 4.64 |
 | 120 | 3 | 2 | 1 | 0.601 | 6.20 | 7.35 | 2.81 |
 | 120 | 10 | 2 | 1 | 0.7 | 5.90 | 8.40 | 3.82 |
+| 130 | 0.3 | 2 | 1 | 0.435 | 5.26 | 6.91 | 2.03 |
 | 130 | 1 | 2 | 1 | 0.531 | 4.92 | 6.97 | 2.17 |
 | 130 | 3 | 2 | 1 | 0.546 | 5.92 | 7.52 | 2.6 |
 | 130 | 10 | 2 | 1 | 0.689 | 6.52 | 8.62 | 4.05 |
+| 140 | 0.3 | 2 | 1 | 0.47 | 6.07 | 7.22 | 2.25 |
 | 140 | 3 | 2 | 1 | 0.563 | 5.61 | 7.67 | 2.96 |
 | 140 | 10 | 2 | 1 | 0.859 | 6.51 | 8.66 | 4.48 |
+| 150 | 0.3 | 2 | 1 | 0.424 | 4.73 | 6.73 | 1.87 |
 | 150 | 3 | 2 | 1 | 0.596 | 7.22 | 7.58 | 2.85 |
 | 150 | 10 | 2 | 1 | 0.717 | 7.12 | 8.52 | 4.01 |
 | 160 | 0.3 | 2 | 1 | 0.398 | 5.92 | 6.52 | 1.62 |
