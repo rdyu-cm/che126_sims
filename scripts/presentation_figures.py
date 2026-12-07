@@ -4527,28 +4527,6 @@ def _f9_slopes(ax, series, rows, prop, info) -> None:
     ax.set_xlim(15, 170)
 
 
-def _f9_fit_lines(ax, series, stage, key, val, scale) -> bool:
-    """The results.json window fits (25–90 / 90–160 / 25–160 °C) as translucent bars."""
-    drawn = False
-    for s in series:
-        fits = g(s, "results", stage, "fits", key)
-        for f in fits if isinstance(fits, list) else ([fits] if isinstance(fits, dict) else []):
-            if f.get(val) is None or not f.get("window_c"):
-                continue
-            w0, w1 = f["window_c"][0], min(f["window_c"][1], 160.0)
-            ax.plot(
-                [w0, w1],
-                [f[val] * scale] * 2,
-                color=s["color"],
-                lw=3.2 if (w1 - w0) < 100 else 1.6,
-                alpha=0.35,
-                solid_capstyle="butt",
-                zorder=1,
-            )
-            drawn = True
-    return drawn
-
-
 def _f9_values(ax, series, rows, prop, info) -> None:
     """Per-T values of ``prop`` (scaled SEM bars), one line per system."""
     n = len(series)
@@ -4672,9 +4650,6 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
         else:
             _f9_slopes(ax, series, rows, prop, info)
         ax.set_ylabel(ylabel)
-    fits_drawn = bool(sweeps) and _f9_fit_lines(
-        axes["b"], sweeps, "sweep", "alpha_V", "alpha_V_per_K", 1e4
-    )
     for r in rows:  # Birge scale per property (value rows) and system
         if r["kind"] == "value":
             info.setdefault("birge", {}).setdefault(r["property"], {})[r["system"]] = r[
@@ -4694,10 +4669,6 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
     ]
     if info.get("fine"):
         keys.append(_key("(a, c) small open: 10 ns fine-grid hold", "o", "-", mfc="white", ms=3.8))
-    if fits_drawn:
-        keys.append(
-            Line2D([], [], color="0.3", lw=3.2, alpha=0.35, label="(b) results.json fit (window)")
-        )
     if sweeps or pores:
         fig_legend(fig, [bulk, pore, keys])
     info["sids"] = [s["sid"] for s in [*sweeps, *pores]]
@@ -5521,8 +5492,7 @@ def caption_fig9(info: dict, data: dict) -> str:
         " ln ρ<sub>i</sub>)/(T<sub>i+1</sub> − T<sub>i</sub>) at the midpoint, filled + line ="
         " 3-point central (ln ρ<sub>i+1</sub> − ln ρ<sub>i−1</sub>)/(T<sub>i+1</sub> −"
         " T<sub>i−1</sub>) at T<sub>i</sub> (exact for a straight line on the uneven"
-        " 85/90/100 °C grid); translucent bars = the results.json SEM-weighted fits over"
-        " 25–90 / 90–160 (thick) and 25–160 °C (thin). (c) κ<sub>T</sub> from the volume"
+        " 85/90/100 °C grid). (c) κ<sub>T</sub> from the volume"
         " fluctuations of each step. (d) R<sub>g</sub> = ⟨R<sub>g</sub>²⟩<sup>1/2</sup>:"
         " chains do not relax within a step (τ<sub>1</sub> ≫ step length), and the"
         " per-step R<sub>g</sub> carries the history of the previous temperatures, so these"
