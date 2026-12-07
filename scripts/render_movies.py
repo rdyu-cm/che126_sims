@@ -155,17 +155,23 @@ CLIPS["pres_melt_500K"] = {
     "shift": 0.1,
     "inset": "msd",
 }
+MOB_RANGE = (0.0, 40.0)  # Å: bead displacement over 1 ns (movie_data.py), both anneals
 for _name, _title in (("down", "cooling 500 K → 25 °C"), ("up", "heating 25 → 160 °C")):
     CLIPS[f"pres_anneal_{_name}"] = {
         "movie_data": True,
         "data": "systems/pe_cg_amorph_n40_c240_s1/data.lmp",
         "title": _title,
         "color": "array",
-        "value_range": P2_RANGE,
-        "colorbar": ("local chain alignment p₂", 0.5, "%.1f"),  # title, tick step, format
+        "value_range": MOB_RANGE,
+        "colorbar": ("bead displacement over 1 ns (Å)", 10.0, "%.0f"),  # title, tick, format
         "shift": 0.1,  # scene moved left by this fraction of the width: room for the inset
         "inset": "thermo",
     }
+# muted cool shades (blues, slate, teal, periwinkle) at mixed lightness, for chain colouring
+MUTED_COOL = [
+    "#4f6d8a", "#6b8fb0", "#93afc9", "#3f5f6f", "#5f8a8b", "#86aaa9",
+    "#6c75a0", "#8f95bd", "#b1b8d4", "#56677f", "#7d8ea6", "#a6b4c4",
+]  # fmt: skip
 CLIPS["pres_pore_gamma"] = {
     "movie_data": True,
     "data": "systems/pe_cg_pore_w5nm_n40_c240_s1/data.lmp",
@@ -180,6 +186,18 @@ CLIPS["pres_pore_gamma"] = {
     "fov": 1.3,
     "inset": "gamma",
 }
+# tensile, 25 C, pulled along x at 1e8 /s (51 DCD frames, strain 0 to 0.5 in steps of 0.01):
+# the CG crystal and the CG melt side by side in movie_panels.py, so one fixed scale for both
+for _name, _sys in (("crystal", "pe_cg_crystal_7x10x27_s1"), ("melt", "pe_cg_amorph_n40_c240_s1")):
+    CLIPS[f"pres_tensile_{_name}"] = {
+        "dcd": f"results/runs/{_sys}/tensile_25C/tensile_x.dcd",
+        "range": (0, 50),
+        "title": f"tensile, {_name}, 25 °C",
+        "color": "chain",
+        "palette": MUTED_COOL,
+        "view": "side_y",
+        "half_height": 80.0,  # Å: both boxes at any strain (at most 98 Å tall, 100 Å wide)
+    }
 PUNCT_JSON = "results/analysis/puncture_movies/results.json"  # the clamped wall-shaft (w1) runs
 for _t, _v in ((25, 3), (25, 10), (160, 3), (160, 10)):
     _run = f"results/runs/pe_cg_film_{_t}C_n640_c240_s1_rep441/puncture_{_t}C_v{_v}_R2nm_w1"
@@ -190,6 +208,32 @@ for _t, _v in ((25, 3), (25, 10), (160, 3), (160, 10)):
         "puncture": PUNCT_JSON,
         "slice": 25.0,
         "view": "side_y",
+    }
+# alternates for a restyled tensile clip (stills for now): no box outline, chain colour (a)
+# or the bonds' alignment with the pull axis (b)
+for _name in ("crystal", "melt"):
+    _base = CLIPS[f"pres_tensile_{_name}"]
+    CLIPS[f"pres_tensile_{_name}_a"] = _base | {"no_cell": True}
+    CLIPS[f"pres_tensile_{_name}_b"] = {k: v for k, v in _base.items() if k != "palette"} | {
+        "no_cell": True,
+        "color": "orient_x",
+        "value_range": (-0.5, 1.0),
+    }
+# the wall/region-shaft reruns (D57 amendment)
+PUNCT_WALL_JSON = str(ROOT / "results/analysis/puncture/results.json")
+for _t in (25, 160):
+    _run = f"results/runs/pe_cg_film_{_t}C_n640_c240_s1_rep441/puncture_{_t}C_v1_R2nm_w1"
+    CLIPS[f"pres_punct_{_t}C"] = {
+        "dcd": f"{_run}/puncture.dcd",
+        "title": f"puncture, {_t} °C, 1 m/s, R 2 nm",
+        "color": "chain",
+        "palette": MUTED_COOL,
+        "puncture": PUNCT_WALL_JSON,
+        "slice": 25.0,
+        "view": "side_y",
+        "half_height": 110.0,  # Å: the 22 nm slab window across
+        "view_dz": -8.0,  # Å: view centre below the film's t0 mid-plane (room for the sag)
+        "d_max": 11.0,  # nm: stop 3-4 nm after break-through (the tip runs on to 18 nm)
     }
 # camera (direction, up); "perspective": the ovito_view STYLE direction
 VIEWS = {
@@ -210,6 +254,12 @@ def parse_args(argv=None):
     ap.add_argument("--renderer", choices=["tachyon", "standard"], default="tachyon")
     ap.add_argument("--threads", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", "2")))
     ap.add_argument("--fps", type=int, default=20)
+    ap.add_argument(
+        "--bare",
+        action="store_true",
+        help="molecules only (no caption, inset or colour bar, scene centred) into"
+        " <out>/<clip>/bare[_stills]/, for scripts/movie_panels.py; no MP4",
+    )
     ap.add_argument("--out", help="default: results/presentation/renders/movies/")
     ap.add_argument("--video-dir", type=Path, help="where <clip>.mp4 goes (default <out>/<clip>/)")
     ap.add_argument(
@@ -243,6 +293,8 @@ def puncture_series(clip, root):
         if Path(r["run_dir"]).name == run_dir.name and r["system"] == run_dir.parent.name
     )
     fr = run["frames"]
+    if clip.get("d_max") is not None:
+        fr = [f for f in fr if f["d_nm"] <= clip["d_max"]]
     c = run["curve"]["curves"]
     return {
         "k": [f["k"] for f in fr],
@@ -255,6 +307,7 @@ def puncture_series(clip, root):
         "shaft_a": shaft_radius(run_dir / "in.puncture", 10.0 * run["r_nm"]),
         "offset_a": 10.0 * np.array(run["offset_nm"]),
         "d_break": (run.get("break") or {}).get("d_break_nm"),
+        "z_mid": (run["z_top0"] + run["z_bot0"]) / 2,  # Å, the deck's frame
     }
 
 
@@ -349,6 +402,18 @@ def build(clip: dict, args):
         center_gap=clip.get("center_gap", False),
         **STYLES[args.style],
     )
+    if color == "chain" and clip.get("palette"):  # a fixed palette instead of the gradient
+        rgb = np.array([[int(h[i : i + 2], 16) / 255 for i in (1, 3, 5)] for h in clip["palette"]])
+
+        def chain_palette(frame, data):
+            mol = np.asarray(data.particles["Molecule Identifier"]).astype(int)
+            ids = np.unique(mol)
+            # shuffled so that chains with neighbouring ids do not share a shade
+            order = np.random.default_rng(3).permutation(len(ids)) % len(rgb)
+            lut = dict(zip(ids.tolist(), order.tolist(), strict=True))
+            data.particles_.create_property("Color", data=rgb[[lut[m] for m in mol]])
+
+        pipeline.modifiers.append(chain_palette)
     first = clip.get("range", (0,))[0]  # puncture clips start at DCD frame 0
     traj = pipeline.modifiers[0]
     k = 1 + clip.get("center_gap", False)  # insert before the wrap
@@ -411,6 +476,28 @@ def build(clip: dict, args):
             gradient=ColorCodingModifier.Magma(),
         )
         pipeline.modifiers.append(mapping)
+    if color == "orient_x":  # bond alignment with the pull axis: P2(cos theta_x) per bond,
+        # averaged over each bead's bonds (minimum image: the crystal's stems are rings)
+        def orient(frame, data):
+            c = np.asarray(data.cell)
+            pos = np.asarray(data.particles.positions)
+            a, b = np.asarray(data.particles.bonds.topology).T
+            d = pos[b] - pos[a]
+            L = np.diag(c[:3, :3])
+            d -= L * np.rint(d / L)
+            p2 = 1.5 * (d[:, 0] / np.linalg.norm(d, axis=1)) ** 2 - 0.5
+            n = len(pos)
+            tot = np.bincount(a, p2, n) + np.bincount(b, p2, n)
+            cnt = np.bincount(a, None, n) + np.bincount(b, None, n)
+            data.particles_.create_property("P2x", data=tot / np.maximum(cnt, 1))
+
+        pipeline.modifiers.append(orient)
+        lo, hi = clip["value_range"]
+        mapping = ColorCodingModifier(
+            property="P2x", start_value=lo, end_value=hi,
+            gradient=ColorCodingModifier.BlueWhiteRed(),
+        )  # fmt: skip
+        pipeline.modifiers.append(mapping)
     if color == "array":  # movie_data.py's per-bead value of each clip frame (NaN: grey)
         values = args.series["color"]
 
@@ -459,7 +546,10 @@ def build(clip: dict, args):
         nx, ny, nz = clip["images"]
         pipeline.modifiers.append(ReplicateModifier(num_x=nx, num_y=ny, num_z=nz, adjust_box=False))
     cell_vis = pipeline.source.data.cell.vis
-    cell_vis.enabled = not clip.get("puncture")  # the cropped window, not the box
+    # the cropped window, not the box; the pore's cell edges would cross its gap
+    cell_vis.enabled = not (
+        clip.get("puncture") or clip.get("color") == "depth" or clip.get("no_cell")
+    )
     cell_vis.rendering_color = (0.0, 0.0, 0.0)
     cell_vis.line_width = 0.004 * float(
         np.max(np.diag(np.asarray(pipeline.source.data.cell)[:, :3]))
@@ -790,7 +880,7 @@ def pres_overlay(clip, s):
     return Overlay()
 
 
-def viewport(clip, pipeline, mapping, series=None):
+def viewport(clip, pipeline, mapping, series=None, bare=False):
     import ovito_view as ov
     from ovito.qt_compat import QtCore
     from ovito.vis import ColorLegendOverlay, PythonViewportOverlay, Viewport
@@ -801,6 +891,8 @@ def viewport(clip, pipeline, mapping, series=None):
         camera_dir=cam or ov.STYLE["camera_dir"],
         camera_up=up,
     )
+    if bare:  # movie_panels.py draws the caption, plots and colour bar
+        return vp
     if clip.get("puncture"):
         overlay = puncture_overlay(clip, series)
     elif clip.get("movie_data"):
@@ -868,18 +960,19 @@ def render_clip(name, args, out_root):
         lo, hi = series["k"][0], series["k"][-1]
     else:
         lo, hi = clip["range"]
+    sub = "bare" if args.bare else ""
     if args.stills:
         frames = [lo, (lo + hi) // 2, hi]
-        out = out_root / name / "stills"
+        out = out_root / name / ("bare_stills" if args.bare else "stills")
     else:
         n = hi - lo + 1 if clip.get("movie_data") else args.frames
         frames = sorted({round(f) for f in np.linspace(lo, hi, n)})
-        out = out_root / name / "frames"
+        out = out_root / name / (sub or "frames")
     out.mkdir(parents=True, exist_ok=True)
     if clip.get("plot"):
         temps, rho = anneal_series(pipeline, list(range(lo, hi + 1)))
         series = (temps, rho, list(range(lo, hi + 1)))
-    vp = viewport(clip, pipeline, mapping, series)
+    vp = viewport(clip, pipeline, mapping, series, bare=args.bare)
     if args.renderer == "tachyon":
         renderer = TachyonRenderer(ambient_occlusion=True, antialiasing_samples=8, shadows=False)
     else:
@@ -888,7 +981,14 @@ def render_clip(name, args, out_root):
     ovito.scene.anim.current_frame = hi
     vp.zoom_all()
     vp.fov *= clip.get("fov", 1.12)
-    if clip.get("shift"):  # move the scene left by this fraction of the width
+    if clip.get("half_height"):  # a fixed ortho scale, shared between clips shown together
+        vp.fov = clip["half_height"]
+    if clip.get("view_dz") is not None:  # puncture: centre on the indenter axis and the film
+        c = np.asarray(pipeline.source.data.cell)
+        x = c[0, 3] + c[0, 0] / 2 + series["offset_a"][0]
+        pos = np.asarray(vp.camera_pos, float)
+        vp.camera_pos = (x, pos[1], series["z_mid"] + clip["view_dz"])
+    if clip.get("shift") and not args.bare:  # move the scene left by this fraction of the width
         cam, up = np.array(vp.camera_dir, float), np.array(vp.camera_up, float)
         cam /= np.linalg.norm(cam)
         right = np.cross(cam, up) / np.linalg.norm(np.cross(cam, up))
@@ -904,7 +1004,13 @@ def render_clip(name, args, out_root):
     for k, f in enumerate(frames):
         t = time.time()
         path = out / f"{name}_{k:04d}.png"
-        vp.render_image(size=tuple(args.size), frame=f, filename=str(path), renderer=renderer)
+        vp.render_image(
+            size=tuple(args.size),
+            frame=f,
+            filename=str(path),
+            renderer=renderer,
+            alpha=args.bare,  # transparent background, composited by movie_panels.py
+        )
         paths.append(path)
         print(f"{path}  frame {f}  {time.time() - t:.1f} s", flush=True)
     print(f"{name}: {len(paths)} image(s) in {time.time() - t0:.0f} s", flush=True)
@@ -960,7 +1066,7 @@ def main(argv=None) -> int:
     names = list(CLIPS) if "all" in args.clips else args.clips
     for name in names:
         paths = render_clip(name, args, out_root)
-        if not args.stills:
+        if not (args.stills or args.bare):
             video = args.video_dir or out_root / name
             video.mkdir(parents=True, exist_ok=True)
             encode_mp4(paths, video / f"{name}.mp4", args.fps, args.size)

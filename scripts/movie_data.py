@@ -30,10 +30,12 @@ Clips (SOURCES below; all CG PE C240, 40 chains):
   2 <Rg^2> at half the run.
 - pres_anneal_down: the 500 K -> 25 C step cooling (prep cool.dcd, 8 x 5 ns).
 - pres_anneal_up: the 25 -> 160 C heating sweep (sweep seg01..seg18, 165 ns).
-  Both: colour = per-bead local chain alignment p2 of sepsim.analysis.order.crystallinity
-  with the crystallinity monitor's settings (sepsim.analyze.monitor_settings: r_c = 1.4
-  sigma = 6.31 Å, chord half-span 1, chain ends NaN); inset: set-point T and the thermo
-  density (block means) vs time.
+  Both: colour = per-bead mobility, the bead's displacement over the MOBILITY_LAG_NS before
+  the frame (after it, for frames within the first lag), the whole box's mean displacement
+  removed (unwrapped DCDs); its mean over beads per frame as mob_mean_A. (colour "p2", the
+  local chain alignment of sepsim.analysis.order.crystallinity with the crystallinity
+  monitor's settings, is still available.) Inset: set-point T and the thermo density
+  (block means) vs time.
 - pres_pore_gamma: the 5 nm slit-pore sweep (pore seg01..seg18). Colour: depth, done in
   OVITO (no colour array). Inset: gamma = (Lz/2)[Pzz - (Pxx+Pyy)/2] from the thermo
   (sepsim.analyze_pore.gamma_series), its running mean restarted at each segment.
@@ -65,7 +67,7 @@ SOURCES = {
         "system": CG,
         "run": "prep",
         "pick": lambda s: s.cool_step is not None,
-        "color": "p2",
+        "color": "mobility",
         "inset": "thermo",
         "block": 100,  # 0.1 ns
     },
@@ -73,7 +75,7 @@ SOURCES = {
         "system": CG,
         "run": "sweep",
         "pick": lambda s: s.sweep_kind is not None and not s.vdos,
-        "color": "p2",
+        "color": "mobility",
         "inset": "thermo",
         "block": 500,  # 0.5 ns
     },
@@ -85,6 +87,7 @@ SOURCES = {
         "inset": "gamma",
     },
 }
+MOBILITY_LAG_NS = 1.0  # the mobility colour's time window
 GAMMA_THIN = 20  # thermo rows per stored gamma running-mean point (20 ps)
 
 
@@ -186,25 +189,55 @@ def p2_frames(pos, box, sys_arr, settings):
     return out
 
 
+def mobility_frames(table, frames, pos, ns):
+    """Per-bead displacement (Å) of each clip frame over the MOBILITY_LAG_NS before it (after
+    it, for frames within the first lag of the table), the whole box's mean displacement
+    removed. The DCDs are unwrapped (dump_modify unwrap yes)."""
+    t = ns([r[0] for r in table])
+    out = np.empty(pos.shape[:2], dtype=np.float32)
+    readers = {}
+    for f, (step, _, _) in enumerate(frames):
+        tf = float(ns(step))
+        tw = tf - MOBILITY_LAG_NS if tf - MOBILITY_LAG_NS >= t[0] - 1e-9 else tf + MOBILITY_LAG_NS
+        _, path, k = table[int(np.abs(t - tw).argmin())]
+        d = pos[f] - readers.setdefault(path, dcd_reader(path))[k].positions
+        d -= d.mean(axis=0)
+        out[f] = np.linalg.norm(d, axis=1)
+    for r in readers.values():
+        r.close()
+    return out
+
+
 def com_msd(table, sys_arr, ns):
     """Chain COM MSD from the first frame of the hold, every DCD frame: (t_ns, msd in
     nm^2), <Rg^2> (nm^2, chains and frames) and the D47 origin-averaged MSD at half the
-    run (nm^2). The DCDs are unwrapped (dump_modify unwrap yes)."""
+    run (nm^2), and the per-frame chain COMs, end-to-end vectors (Å) and mean Rg^2 (Å^2).
+    The DCDs are unwrapped (dump_modify unwrap yes)."""
     from sepsim.analysis.chain import chain_com_rg2, com_msd_over_rg2
 
     com = np.empty((len(table), len(sys_arr["mol_mass"]), 3))
     rg2 = np.empty(com.shape[:2])
+    ree = np.empty_like(com)
+    bb = sys_arr["bb_rows"]
+    first = bb[[c[0] for c in sys_arr["chains"]]]
+    last = bb[[c[-1] for c in sys_arr["chains"]]]
     readers = {}
     for n, (_, path, k) in enumerate(table):
         x = readers.setdefault(path, dcd_reader(path))[k].positions
         c, g = chain_com_rg2(x, sys_arr["molecule"], sys_arr["masses"])
         com[n], rg2[n] = c[0], g[0]
+        ree[n] = x[last] - x[first]
     for r in readers.values():
         r.close()
     c = com - com.mean(axis=1, keepdims=True)  # no drift of the whole box
     msd = np.mean(np.sum((c - c[0]) ** 2, axis=2), axis=1) / 100.0
     _, msd_half, _, _ = com_msd_over_rg2(com, rg2, 1.0)
-    return ns([r[0] for r in table]), msd, float(rg2.mean()) / 100.0, msd_half / 100.0
+    full = {  # every DCD frame, for the D47 test on the hold so far (movie_panels.py)
+        "d47_com_A": com.astype(np.float32),
+        "d47_ree_A": ree.astype(np.float32),
+        "d47_rg2_A2": rg2.mean(axis=1),
+    }
+    return ns([r[0] for r in table]), msd, float(rg2.mean()) / 100.0, msd_half / 100.0, full
 
 
 def block_means(x, block):
@@ -253,11 +286,16 @@ def make_clip(name, args, out_root):
         data["color"] = p2_frames(pos, box, sys_arr, settings)
         data["r_c_A"] = settings["r_c_A"]
         data["threshold"] = settings["threshold"]
+    elif src["color"] == "mobility":
+        data["color"] = mobility_frames(table, frames, pos, ns)
+        data["mob_mean_A"] = data["color"].mean(axis=1)
+        data["mob_lag_ns"] = MOBILITY_LAG_NS
 
     if src["inset"] == "msd":
-        data["msd_t_ns"], data["msd_nm2"], data["rg2_nm2"], data["msd_d47_nm2"] = com_msd(
+        data["msd_t_ns"], data["msd_nm2"], data["rg2_nm2"], data["msd_d47_nm2"], full = com_msd(
             table, sys_arr, ns
         )
+        data.update(full)
         if src.get("extend"):  # where the extension starts
             data["seam_t_ns"] = ns(int(segs[-1][1]["Step"][-1]))
     elif src["inset"] == "thermo":
@@ -269,6 +307,14 @@ def make_clip(name, args, out_root):
         )
         data["seg_t_ns"] = np.array([[ns(th["Step"][0]), ns(th["Step"][-1])] for _, th in segs])
         data["seg_T_k"] = t_set
+        # every thermo row, for movie_panels.py (its windows and points: the sweep results.json)
+        data["raw_t_ns"] = np.concatenate([ns(th["Step"]) for _, th in segs])
+        data["raw_seg"] = np.concatenate(
+            [np.full(len(th["Step"]), k) for k, (_, th) in enumerate(segs)]
+        )
+        data["rho_raw"] = np.concatenate([th["Density"] for _, th in segs])
+        data["vol_raw"] = np.concatenate([th["Volume"] for _, th in segs])
+        data["seg_names"] = np.array([sg.name for sg, _ in segs])
     elif src["inset"] == "gamma":
         from sepsim.analyze_pore import PL_TO_MN_M, deck_units, gamma_series
 
@@ -282,6 +328,15 @@ def make_clip(name, args, out_root):
             gr.append(run[sel])
             gs.append(np.full(len(run[sel]), k))
         data["g_t_ns"], data["g_run"], data["g_seg"] = map(np.concatenate, (gt, gr, gs))
+        # every thermo row, for movie_panels.py (its windows and points: the pore results.json)
+        data["g_raw_t_ns"] = np.concatenate([ns(th["Step"]) for _, th in segs])
+        data["g_raw"] = np.concatenate([gamma_series(th, factor) for _, th in segs]).astype(
+            np.float32
+        )
+        data["g_raw_seg"] = np.concatenate(
+            [np.full(len(th["Step"]), k) for k, (_, th) in enumerate(segs)]
+        )
+        data["seg_names"] = np.array([sg.name for sg, _ in segs])
         data["seg_t_ns"] = np.array([[ns(th["Step"][0]), ns(th["Step"][-1])] for _, th in segs])
         data["seg_T_k"] = t_set
 

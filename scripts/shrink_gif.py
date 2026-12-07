@@ -49,6 +49,13 @@ def main(argv=None) -> int:
         if i < 4:
             sample.paste(frames[k], (0, frames[0].height * i))
     pal = sample.quantize(colors=args.colors, method=Image.Quantize.MEDIANCUT)
+    # median cut averages white with the light greys around it (252,251,252 reads as cream) and
+    # PIL's palette lookup is approximate, so snap near-white entries to pure white
+    rgb = pal.getpalette()
+    for i in range(0, len(rgb), 3):
+        if min(rgb[i : i + 3]) >= 248:
+            rgb[i : i + 3] = [255, 255, 255]
+    pal.putpalette(rgb)
     out = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
     durations = [round(ms)] * len(out)
     durations[-1] += round(1000 * args.hold_last)
