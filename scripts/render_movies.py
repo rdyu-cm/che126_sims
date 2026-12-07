@@ -22,10 +22,12 @@ Clips (CLIPS below; paths relative to the project root, frames of the DCD):
   the surface layers stand out.
 - punct_25C_v3, punct_25C_v10, punct_160C_v3, punct_160C_v10: puncture (D57) of the
   rep441 film clamped beyond 8 nm (the w1 runs, fix wall/region shaft), a 2.5 nm slice
-  through the indenter axis seen side on, chains coloured, the indenter (R 2 nm sphere +
-  the deck's shaft cylinder, 1.7 nm) drawn in grey, and a live force-depth plot. Depth,
-  force and break-through come from ``sepsim analyze puncture --out results/analysis/
-  puncture_movies`` (its results.json), so the movie shows the same numbers as the analysis.
+  through the indenter axis seen side on, chains coloured, the indenter in grey (R 2 nm
+  sphere + the shaft drawn where its wall pushes, also 2 nm: a capsule), and a live
+  force-depth plot beside the film (camera fixed on the film, stopped 3-4 nm past
+  break-through). Depth, force and
+  break-through come from results/analysis/puncture/results.json, so the movie shows the
+  same numbers as the analysis.
 
 Presentation clips (pres_*): CG PE C240, 40 chains, each bead colour with a vertical
 colour bar and a live inset plot. Their frames and per-frame data come from
@@ -198,7 +200,7 @@ for _name, _sys in (("crystal", "pe_cg_crystal_7x10x27_s1"), ("melt", "pe_cg_amo
         "view": "side_y",
         "half_height": 80.0,  # Å: both boxes at any strain (at most 98 Å tall, 100 Å wide)
     }
-PUNCT_JSON = "results/analysis/puncture_movies/results.json"  # the clamped wall-shaft (w1) runs
+PUNCT_JSON = "results/analysis/puncture/results.json"  # the clamped wall-shaft (w1) runs
 for _t, _v in ((25, 3), (25, 10), (160, 3), (160, 10)):
     _run = f"results/runs/pe_cg_film_{_t}C_n640_c240_s1_rep441/puncture_{_t}C_v{_v}_R2nm_w1"
     CLIPS[f"punct_{_t}C_v{_v}"] = {
@@ -208,6 +210,12 @@ for _t, _v in ((25, 3), (25, 10), (160, 3), (160, 10)):
         "puncture": PUNCT_JSON,
         "slice": 25.0,
         "view": "side_y",
+        # camera on the film, not the whole box: the pres_punct window (22 nm slab, centre 8 Å
+        # below the t0 mid-plane), the scene moved left so the force plot sits beside it
+        "half_height": 110.0,
+        "view_dz": -8.0,
+        "shift": 0.17,
+        "d_max": 11.0,  # nm: stop 3-4 nm after break-through (the tip runs on to 18 nm)
     }
 # alternates for a restyled tensile clip (stills for now): no box outline, chain colour (a)
 # or the bonds' alignment with the pull axis (b)
@@ -312,17 +320,22 @@ def puncture_series(clip, root):
 
 
 def shaft_radius(deck, default):
-    """Radius (Å) of the shaft cylinder in a wall/region-shaft deck (``region shaftr
-    cylinder z x y R lo hi ...``, from the tip centre up); ``default`` if there is none."""
+    """Radius (Å) at which the shaft of a wall/region-shaft deck pushes: the cylinder's
+    radius (``region shaftr cylinder z x y R0 lo hi ...``) plus the wall cutoff (``fix shaft
+    all wall/region shaftr harmonic eps sigma cut``), flush with the tip sphere by design;
+    ``default`` if the deck has no such shaft."""
     try:
         lines = deck.read_text(errors="replace").splitlines()
     except OSError:
         return default
+    r0 = cut = None
     for line in lines:
         t = line.split("#", 1)[0].split()
         if t[:4] == ["region", "shaftr", "cylinder", "z"] and len(t) > 6:
-            return float(t[6])
-    return default
+            r0 = float(t[6])
+        if t[:5] == ["fix", "shaft", "all", "wall/region", "shaftr"] and len(t) > 8:
+            cut = float(t[8])
+    return default if r0 is None else r0 + (cut or 0.0)
 
 
 def add_indenter(series, cell):
@@ -592,6 +605,9 @@ def puncture_overlay(clip, ps):
     from ovito.vis import ViewportOverlayInterface
 
     depth, force = ps["depth"], ps["force"]
+    if clip.get("d_max") is not None:  # the plot ends where the clip does
+        keep = depth <= clip["d_max"]
+        depth, force = depth[keep], force[keep]
     dlo, dhi = float(depth.min()), float(depth.max())
     fhi = 1.15 * float(np.nanmax(force))
     flo = min(0.0, float(np.nanmin(force)))
