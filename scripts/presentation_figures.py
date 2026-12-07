@@ -4342,15 +4342,14 @@ def puncture_slope_rows(by_v: dict, speeds) -> list[dict]:
     return rows
 
 
-CRYSTAL_MARKER = "h"  # fig9 (g, h): perfect crystals (hexagon) vs the melt (polymer marker)
-F9_RATE_LS = {1e8: "--", 1e9: "-"}  # fig9 (g, h): strain rate by line style
+CRYSTAL_MARKER = "h"  # fig9 (g): perfect crystals (hexagon) vs the melt (polymer marker)
+F9_RATE_LS = {1e8: "--", 1e9: "-"}  # fig9 (g): strain rate by line style
 
 
 def f9_tensile_series(data: dict) -> list[dict]:
     """Systems with ``tensile_*`` analyses (melt boxes and perfect crystals): style, and
-    per strain rate the (T, mean, sd, n) of peak stress and E_app (mean ± SD over the
-    pulled axes; n = axes), plus for crystals the static strain-fluctuation E (x/y mean,
-    GPa, from the ``crystal*`` hold analyses)."""
+    per strain rate the (T, mean, sd, n) of the peak stress (mean ± SD over the pulled
+    axes; n = axes)."""
     out = []
     ana = data["analysis"]
     for sid in sorted(ana, key=_order):
@@ -4375,23 +4374,12 @@ def f9_tensile_series(data: dict) -> list[dict]:
                 if run.get("t_c") is None or not run.get("rate_per_s"):
                     continue
                 axes |= {a.get("axis") for a in run.get("axes") or []}
-                d = by_rate.setdefault(float(run["rate_per_s"]), {"peak": [], "E": []})
-                for key, q in (("peak", "peak_MPa"), ("E", "E_MPa")):
-                    m = g(run, "summary", q) or {}
-                    if m.get("mean") is not None:
-                        d[key].append(
-                            (float(run["t_c"]), m["mean"], m.get("sd") or 0.0, m.get("n") or 1)
-                        )
-        static = []
-        for st, r in sorted(ana[sid].items()):
-            if not crystal or not (st == "crystal" or st.startswith("crystal_")):
-                continue
-            for h in r.get("holds") or []:
-                e = g(h, "elastic", "E_GPa") or {}
-                if h.get("stable") and e.get("x") and e.get("y"):
-                    m = 0.5 * (e["x"]["mean"] + e["y"]["mean"])
-                    err = 0.5 * float(np.hypot(e["x"].get("sem") or 0, e["y"].get("sem") or 0))
-                    static.append((float(h["t_set_c"]), m, err))
+                d = by_rate.setdefault(float(run["rate_per_s"]), {"peak": []})
+                m = g(run, "summary", "peak_MPa") or {}
+                if m.get("mean") is not None:
+                    d["peak"].append(
+                        (float(run["t_c"]), m["mean"], m.get("sd") or 0.0, m.get("n") or 1)
+                    )
         out.append(
             {
                 "sid": sid,
@@ -4404,16 +4392,14 @@ def f9_tensile_series(data: dict) -> list[dict]:
                 "rates": {
                     r: {k: sorted(v) for k, v in d.items()} for r, d in sorted(by_rate.items())
                 },
-                "static": sorted(static),
             }
         )
     return out
 
 
 def tensile_slope_rows(series: list[dict]) -> list[dict]:
-    """fig9 table rows (source "tensile") of the peak stress of every tensile system and
-    the E_app of the crystals, per rate (:func:`pooled_slope_rows`; error = SD over the
-    pulled axes)."""
+    """fig9 table rows (source "tensile") of the peak stress of every tensile system, per
+    rate (:func:`pooled_slope_rows`; error = SD over the pulled axes)."""
     rows = []
     for s in series:
         base = {"system": s["sid"], "polymer": "pe", "resolution": s["res"], "source": "tensile"}
@@ -4428,9 +4414,6 @@ def tensile_slope_rows(series: list[dict]) -> list[dict]:
             rows += pooled_slope_rows(base, d["peak"], f"peak_stress_{tag}",
                                       f"dsigma_peak_dT_{tag}", "MPa", "MPa K^-1", note,
                                       "tensile")  # fmt: skip
-            if s["crystal"]:
-                rows += pooled_slope_rows(base, d["E"], f"E_app_{tag}", f"dE_app_dT_{tag}",
-                                          "MPa", "MPa K^-1", note, "tensile")  # fmt: skip
     return rows
 
 
@@ -4445,16 +4428,13 @@ def _f9_tensile_key(series: list[dict], rates) -> list:
     ]
 
 
-def _f9_tensile(ax_g, ax_h, ax_key, data, rows, info) -> None:
-    """(g) peak stress vs T of the melt and the crystals (log y); (h) the crystals' E_app
-    and their static strain-fluctuation E; their shared key in ``ax_key``."""
+def _f9_tensile(ax_g, ax_key, data, rows, info) -> None:
+    """(g) peak stress vs T of the melt and the crystals (log y); its key in ``ax_key``."""
     ax_key.set_axis_off()
     panel_label(ax_g, "g", r"Tensile peak stress $\sigma_{peak}$ (melt and crystals)")
-    panel_label(ax_h, "h", r"Crystal modulus $E_{app}$ (transverse)")
     series = f9_tensile_series(data)
     if not series:
-        for ax in (ax_g, ax_h):
-            no_data(ax, "no tensile results.json", pending=True)
+        no_data(ax_g, "no tensile results.json", pending=True)
         return
     rates = sorted({r for s in series for r in s["rates"]})
     for s in series:
@@ -4464,30 +4444,14 @@ def _f9_tensile(ax_g, ax_h, ax_key, data, rows, info) -> None:
                 t, m, sd, _ = (np.array(c, float) for c in zip(*d["peak"], strict=True))
                 ax_g.errorbar(t, m, sd, fmt=s["marker"], capsize=1.5, elinewidth=0.9, **kw)
                 info.setdefault("tensile", {}).setdefault(s["label"], {})[rate] = d["peak"]
-            if s["crystal"] and d["E"]:
-                t, m, sd, _ = (np.array(c, float) for c in zip(*d["E"], strict=True))
-                ax_h.errorbar(t, m / 1e3, sd / 1e3, fmt=s["marker"], capsize=1.5, **kw)
-                info.setdefault("e_app", {}).setdefault(s["label"], {})[rate] = d["E"]
-        if s["static"]:
-            t, m, e = (np.array(c, float) for c in zip(*s["static"], strict=True))
-            ax_h.errorbar(t, m, e, fmt=s["marker"], color=s["color"], mfc="white", ms=6,
-                          ls=":", lw=1.0, capsize=1.5)  # fmt: skip
-            info.setdefault("e_static", {})[s["label"]] = s["static"]
     rows += tensile_slope_rows(series)
     ax_g.set_yscale("log")
     ax_g.set_ylabel(r"$\sigma_{peak}$ (MPa)")
-    hk = _f9_tensile_key(series, rates)
-    if any(s["static"] for s in series):
-        hk.append(Line2D([], [], color="0.3", marker="h", mfc="white", ls=":",
-                         label="(h) open: static strain-fluctuation E\n(x/y mean, zero rate)"))  # fmt: skip
-    ax_key.legend(handles=hk, loc="center left", fontsize=10, frameon=False,
-                  title="(g, h) tensile: mean ± SD over the pulled axes",
+    ax_key.legend(handles=_f9_tensile_key(series, rates), loc="center left", fontsize=10,
+                  frameon=False, title="(g) tensile: mean ± SD over the pulled axes",
                   title_fontsize=10)  # fmt: skip
-    ax_h.set_ylabel(r"$E$ (GPa)")
-    ax_h.set_ylim(0, None)
-    for ax in (ax_g, ax_h):
-        ax.set_xlabel("T (°C)")
-        ax.set_xlim(15, 170)
+    ax_g.set_xlabel("T (°C)")
+    ax_g.set_xlim(15, 170)
 
 
 def _f9_puncture(ax, data, rows, info) -> None:
@@ -4624,7 +4588,7 @@ def _f9_values(ax, series, rows, prop, info) -> None:
 
 def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
     fig, axes = plt.subplot_mosaic(
-        [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "key"]],
+        [["a", "b", "c"], ["d", "e", "f"], ["g", "key", "key"]],
         figsize=(15.0, 13.5),
         layout="constrained",
     )
@@ -4653,7 +4617,7 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
         if single:
             info.setdefault("single_holds", {})[pore_label(s)] = single
     _f9_puncture(axes["f"], data, rows, info)
-    _f9_tensile(axes["g"], axes["h"], axes["key"], data, rows, info)
+    _f9_tensile(axes["g"], axes["key"], data, rows, info)
     csv_path = write_slope_csv(rows, out / SLOPE_CSV)
     info["csv"] = csv_path.name
     info["rows"] = len(rows)
@@ -5537,13 +5501,9 @@ def caption_fig9(info: dict, data: dict) -> str:
         + ". These strain rates are ~10⁹× faster than tensile tests, the melt's peak and"
         " flow stress scale with rate (viscous flow, not yield), and melt and crystal only"
         " bracket the semicrystalline separator, neither is its strength (Celgard ≈ 165 MPa"
-        " MD); the melt stress–strain curves are in Fig. 7. (h) The crystals' apparent"
-        " modulus E<sub>app</sub> (strain ≤ 0.02, filled) and, open, the static (zero-rate)"
-        " transverse Young's modulus from the box-length fluctuations of the crystal holds"
-        " (x/y mean); the melt E<sub>app</sub> is not resolvable at this box size (Fig. 7)"
-        " and is omitted."
+        " MD); the melt stress–strain curves are in Fig. 7."
         if info.get("tensile")
-        else " (g, h) Tensile: no tensile analysis yet."
+        else " (g) Tensile: no tensile analysis yet."
     )
     fine = info.get("fine") or {}
     ftxt = ""

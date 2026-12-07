@@ -383,9 +383,9 @@ def test_local_slopes_real_data(pf, tmp_path):
     else:
         assert not punct
     tens = [r for r in rows if r["source"] == "tensile"]
-    if info.get("tensile"):  # (g, h): peak stress of melt and crystals, crystal E_app
+    if info.get("tensile"):  # (g): peak stress of melt and crystals, no moduli
         assert {"CG PE C240 melt", "CG PE crystal", "UA PE crystal"} <= set(info["tensile"])
-        assert "CG PE C240 melt" not in info.get("e_app", {})  # melt E_app omitted
+        assert not any("E_app" in r["property"] for r in tens)
         peaks = [float(r["value"]) for r in tens if r["property"].startswith("peak_stress")]
         assert peaks and all(3.0 < v < 400.0 for v in peaks)
         melt = [r for r in tens if r["system"] == "pe_cg_amorph_n40_c240_s1"]
