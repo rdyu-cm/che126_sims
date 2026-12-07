@@ -4342,7 +4342,7 @@ def puncture_slope_rows(by_v: dict, speeds) -> list[dict]:
     return rows
 
 
-CRYSTAL_MARKER = "h"  # fig9 (g): perfect crystals (hexagon) vs the melt (polymer marker)
+CRYSTAL_MARKER = "*"  # fig9 (g): perfect crystals (star) vs the melt (polymer marker)
 F9_RATE_LS = {1e8: "--", 1e9: "-"}  # fig9 (g): strain rate by line style
 
 
@@ -4389,6 +4389,7 @@ def f9_tensile_series(data: dict) -> list[dict]:
                 "axes": sorted(a for a in axes if a),
                 "color": RES_COLOR.get(res, "0.4"),
                 "marker": CRYSTAL_MARKER if crystal else POLY_MARKER["pe"],
+                "ms": 9 if crystal else 6,  # a star reads smaller than a circle
                 "rates": {
                     r: {k: sorted(v) for k, v in d.items()} for r, d in sorted(by_rate.items())
                 },
@@ -4419,7 +4420,7 @@ def tensile_slope_rows(series: list[dict]) -> list[dict]:
 
 def _f9_tensile_key(series: list[dict], rates) -> list:
     h = [
-        Line2D([], [], color=s["color"], marker=s["marker"], ls="", ms=7, label=s["label"])
+        Line2D([], [], color=s["color"], marker=s["marker"], ls="", ms=s["ms"] + 1, label=s["label"])
         for s in series
     ]
     return h + [
@@ -4439,7 +4440,7 @@ def _f9_tensile(ax_g, ax_key, data, rows, info) -> None:
     rates = sorted({r for s in series for r in s["rates"]})
     for s in series:
         for rate, d in s["rates"].items():
-            kw = {"color": s["color"], "ls": F9_RATE_LS.get(rate, "-"), "lw": 1.4, "ms": 6}
+            kw = {"color": s["color"], "ls": F9_RATE_LS.get(rate, "-"), "lw": 1.4, "ms": s["ms"]}
             if d["peak"]:
                 t, m, sd, _ = (np.array(c, float) for c in zip(*d["peak"], strict=True))
                 ax_g.errorbar(t, m, sd, fmt=s["marker"], capsize=1.5, elinewidth=0.9, **kw)
@@ -4696,16 +4697,6 @@ def fig9_local_slopes(data: dict, out: Path) -> tuple[list[Path], dict]:
     if fits_drawn:
         keys.append(
             Line2D([], [], color="0.3", lw=3.2, alpha=0.35, label="(b) results.json fit (window)")
-        )
-    for pol in _exp_polymers(pores):  # experimental gamma(T) on the shared pore axis
-        gl = EXPERIMENT.get(pol, {}).get("gamma_line")
-        if gl:
-            tt = np.array([25.0, 160.0])
-            axes["e"].plot(tt, gl["a"] + gl["b"] * tt, **EXP_KW, lw=1.6)
-            info.setdefault("gamma_expt", []).append(gl["source"])
-    if info.get("gamma_expt"):
-        keys.append(
-            Line2D([], [], color="black", lw=1.6, label="(e) PE expt. γ (LLDPE melt, Moreira)")
         )
     if sweeps or pores:
         fig_legend(fig, [bulk, pore, keys])
@@ -5537,8 +5528,7 @@ def caption_fig9(info: dict, data: dict) -> str:
         " per-step R<sub>g</sub> carries the history of the previous temperatures, so these"
         " are not fully equilibrated values. (e) Pore surface tension γ of the CG pores"
         " (40-chain circle, 2×2×2 diamond, 4×4×1 triangle) and the UA pores on one axis;"
-        " the UA per-step SEM (≈6 mN m⁻¹) is ~4× the CG one; black line: LLDPE melt"
-        " γ = 39.05 − 0.0725 T(°C) mN m⁻¹ (Moreira et al. 2003)."
+        " the UA per-step SEM (≈6 mN m⁻¹) is ~4× the CG one."
         + punct
         + tens
         + " **Errors**: the per-step"
