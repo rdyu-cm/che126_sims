@@ -390,6 +390,51 @@ def compute(analysis: Path, expt_csv: Path = EXPT_CSV) -> dict:
     return res
 
 
+# Battery indicators set against the KPI (upstream plot_efficiency_tradeoff.py), (T in C, value).
+# Landini & O'Donovan, J. Energy Storage 48, 103680 (2022), Table 5: discharge efficiency (%)
+# of fresh Li-ion pouch cells, 1C charge / 2C discharge, isothermal cell surface.
+DISCHARGE_EFFICIENCY = (
+    (0, 70.9), (5, 76.7), (10, 77.2), (15, 80.7), (20, 83.4), (25, 85.9), (27.5, 87.1),
+    (30, 88.2), (35, 90.0), (40, 92.2), (45, 93.8), (50, 94.7),
+)  # fmt: skip
+# Wang et al., Adv. Sci. 8, 2101646 (2021), Table 1: bulk ionic conductivity (mS/cm) of
+# 4.0 M LiFSA/DMC (the -20 and -10 C values lie below the KPI range).
+CONDUCTIVITY = ((25, 3.1), (55, 7.3), (70, 9.9), (90, 14), (100, 16), (120, 19))
+
+
+def _equal_span(values: np.ndarray) -> np.ndarray:
+    """Minimum -> 100, maximum -> 200."""
+    span = np.ptp(values)
+    if span <= 0:
+        raise ValueError("a constant indicator cannot be range-normalized")
+    return 100 * (1 + (values - values.min()) / span)
+
+
+def tradeoff(indicator, kpi) -> dict:
+    """An indicator against the KPI over their shared T range (upstream ``plot_tradeoff``).
+
+    ``indicator`` and ``kpi`` are (T, value) pairs. Both are linearly interpolated onto the
+    shared range's whole degrees plus every measured T inside it and scaled to 100-200 over
+    the range (a flat KPI is held at 100); ratio = indicator index / KPI index. Returns
+    {"T", "indicator", "kpi", "ratio" (arrays), "measured_indicator", "measured_kpi" (bool
+    masks of the T where each was given), "range", "flat_kpi"}."""
+    xi, yi = (np.array(v, float) for v in zip(*sorted(indicator), strict=True))
+    xk, yk = (np.array(v, float) for v in zip(*sorted(kpi), strict=True))
+    lo, hi = max(xi[0], xk[0]), min(xi[-1], xk[-1])
+    within = xk[(xk >= lo) & (xk <= hi)]
+    if len(within) < 2:
+        raise ValueError("fewer than two KPI temperatures in the shared range")
+    t = np.unique(np.r_[lo, hi, np.arange(np.ceil(lo), np.floor(hi) + 1),
+                        xi[(xi >= lo) & (xi <= hi)], within])  # fmt: skip
+    ind = _equal_span(np.interp(t, xi, yi))
+    k = np.interp(t, xk, yk)
+    flat = bool(np.ptp(k) <= 1e-12)
+    kidx = np.full_like(k, 100.0) if flat else _equal_span(k)
+    return {"T": t, "indicator": ind, "kpi": kidx, "ratio": ind / kidx,
+            "measured_indicator": np.isin(t, xi), "measured_kpi": np.isin(t, xk),
+            "range": (float(lo), float(hi)), "flat_kpi": flat}  # fmt: skip
+
+
 def write_csv(path: Path, records: list[dict]) -> None:
     buf = io.StringIO(newline="")
     w = csv.DictWriter(buf, fieldnames=list(records[0]), lineterminator="\n")

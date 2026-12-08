@@ -77,3 +77,26 @@ def test_real_data_matches_source_counts():
     assert pe and all(r["property_count"] == 8 for r in pe)
     assert all(0 <= r["sigmoid_display"] <= r["weight_coverage"] + 1e-12 for r in pe)
     assert all(0 <= k["sigmoid_kpi"] <= k["weight_coverage"] + 1e-12 for k in res["kpis"])
+
+
+def test_tradeoff_scaling_and_ratio():
+    ind = [(0, 10.0), (10, 20.0), (20, 30.0)]
+    kpi = [(5, 0.1), (15, 0.3), (25, 0.5)]
+    tr = of.tradeoff(ind, kpi)
+    assert tr["range"] == (5.0, 20.0)
+    assert tr["T"][0] == 5 and tr["T"][-1] == 20 and len(tr["T"]) == 16
+    for k in ("indicator", "kpi"):
+        assert tr[k].min() == pytest.approx(100) and tr[k].max() == pytest.approx(200)
+    assert tr["ratio"] == pytest.approx(tr["indicator"] / tr["kpi"])
+    assert list(tr["T"][tr["measured_indicator"]]) == [10, 20]
+
+
+def test_tradeoff_flat_kpi_held_at_100():
+    tr = of.tradeoff([(0, 1.0), (10, 2.0)], [(0, 0.2), (10, 0.2)])
+    assert tr["flat_kpi"] and (tr["kpi"] == 100).all()
+
+
+def test_literature_tables_as_published():
+    # Landini & O'Donovan 2022 Table 5 (eta), Wang et al. 2021 Table 1 (4.0 M LiFSA/DMC)
+    assert dict(of.DISCHARGE_EFFICIENCY)[25] == 85.9 and len(of.DISCHARGE_EFFICIENCY) == 12
+    assert dict(of.CONDUCTIVITY) == {25: 3.1, 55: 7.3, 70: 9.9, 90: 14, 100: 16, 120: 19}

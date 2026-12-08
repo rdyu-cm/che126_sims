@@ -92,6 +92,14 @@ Files: [fig10_puncture.png](fig10_puncture.png), [fig10_puncture.pdf](fig10_punc
 
 Files: [fig11_objective.png](fig11_objective.png), [fig11_objective.pdf](fig11_objective.pdf), [fig11_objective.svg](fig11_objective.svg)
 
+## fig12_tradeoffs
+
+![fig12_tradeoffs](fig12_tradeoffs.png)
+
+**Figure 12. Battery performance gained with temperature against the PE separator's loss of stability.** (**a**) Discharge efficiency of fresh Li-ion pouch cells (1C charge, 2C discharge, isothermal cell surface; Landini & O'Donovan, *J. Energy Storage* 48, 103680 (2022), Table 5) and (**b**) bulk ionic conductivity of 4.0 M LiFSA/DMC (Wang et al., *Adv. Sci.* 8, 2101646 (2021), Table 1), each with the PE sigmoid KPI of Figure 11 (a) (smoothed, held scores included). Each column covers the temperatures the two share (23–50 °C and 25–120 °C); both are linearly interpolated onto every whole degree plus every measured temperature (large dots: measured, small dots: interpolated) and scaled so the range minimum is 100 and the maximum 200; the right axis gives the indicator in its own units. (**c**, **d**) Indicator index ÷ KPI index: above 1 (dotted), the indicator has gained more of its range than the separator penalty has; (c) highest 1.10 at 25 °C, lowest 0.95 at 45 °C, (d) highest 1.15 at 85 °C, lowest 0.95 at 90 °C. Values in [fig12_tradeoffs.csv](fig12_tradeoffs.csv). A port of plot_efficiency_tradeoff.py of github.com/archiitectures/che126_data_science; literature values checked against both tables. Caveats: three unrelated data sets (one cell chemistry, one concentrated electrolyte, the simulated and measured PE separator properties); min–max scaling makes each ratio depend on the chosen range and hides absolute sizes, so the ratio ranks temperatures within one column only; the efficiencies below the KPI's first temperature (23 °C) are left out.
+
+Files: [fig12_tradeoffs.png](fig12_tradeoffs.png), [fig12_tradeoffs.pdf](fig12_tradeoffs.pdf), [fig12_tradeoffs.svg](fig12_tradeoffs.svg)
+
 ## Appendix
 
 ### fig2_1_cn_sem

@@ -31,7 +31,13 @@ caption per figure) into ``results/presentation/`` by default (appendix figures 
   sweep holds plus the ``fine_<T>C`` holds where a system has them), and the table
   ``<out>/fig9_local_slopes.csv`` (values, both slopes, source sweep / fine);
 - ``fig10_puncture``: clamped CG PE film puncture (``<analysis>/puncture/results.json``):
-  force-depth curves, F_peak vs T and vs speed, work to break-through vs T.
+  force-depth curves, F_peak vs T and vs speed, work to break-through vs T;
+- ``fig11_objective``: the CHE 126 temperature-stability objective function (KPI) per
+  polymer and its weighted property contributions (scripts/objective_function.py), and
+  ``<out>/fig11_objective_kpi.csv``;
+- ``fig12_tradeoffs``: literature discharge efficiency and electrolyte ionic conductivity
+  against the PE KPI (both scaled to 100-200 over their shared T range) and their ratio,
+  and ``<out>/fig12_tradeoffs.csv``.
 
 Inputs: ``<analysis>/<system>/<stage>/results.json``, ``systems/*/manifest.yaml`` and
 ``data.lmp``, the run ``progress.json`` copies (``results/run_sidecars``,
@@ -4945,6 +4951,83 @@ def fig11_objective(data: dict, out: Path) -> tuple[list[Path], dict]:
     return save(fig, out, "fig11_objective"), info
 
 
+# ================================================================== figure 12: trade-offs
+TRADE_CSV = "fig12_tradeoffs.csv"
+# (key, label, unit, data, source)
+TRADE_CASES = (
+    ("discharge_efficiency", "Discharge efficiency", "%", of.DISCHARGE_EFFICIENCY,
+     "Landini & O'Donovan 2022, Table 5 (Li-ion pouch cells, 2C discharge)"),
+    ("ionic_conductivity", "Bulk ionic conductivity", "mS/cm", of.CONDUCTIVITY,
+     "Wang et al. 2021, Table 1 (4.0 M LiFSA/DMC)"),
+)  # fmt: skip
+TRADE_COLORS = {"indicator": "#087073", "kpi": "#a04b10", "ratio": "#394e9b"}
+
+
+def fig12_tradeoffs(data: dict, out: Path) -> tuple[list[Path], dict]:
+    fig, axes = plt.subplots(2, 2, sharex="col", figsize=FIG22, layout="constrained")
+    for col, (_, label, *_rest) in enumerate(TRADE_CASES):
+        panel_label(axes[0, col], "ab"[col], f"{label} and PE KPI")
+        panel_label(axes[1, col], "cd"[col], f"{label} index ÷ KPI index")
+    res = data.get("objective") or {}
+    kpi = [
+        (r["temperature_C"], r["sigmoid_display"])
+        for r in (res.get("display") or {}).get("totals", [])
+        if r["polymer"] == "PE" and r["property_count"] == 8
+    ]
+    if len(kpi) < 2:
+        for ax in axes.flat:
+            no_data(ax, "no PE objective function (Fig 11)", pending=True)
+        return save(fig, out, "fig12_tradeoffs"), {"pending": True}
+    info: dict = {"cases": {}}
+    rows = []
+    for col, (key, label, unit, pts, _src) in enumerate(TRADE_CASES):
+        tr = of.tradeoff(pts, kpi)
+        top, bot = axes[0, col], axes[1, col]
+        t = tr["T"]
+        for name, lab in (("indicator", label), ("kpi", "PE sigmoid KPI")):
+            y, m, c = tr[name], tr[f"measured_{name}"], TRADE_COLORS[name]
+            top.plot(t, y, color=c, lw=1.8, label=lab)
+            top.plot(t[~m], y[~m], ".", color=c, ms=4)
+            top.plot(t[m], y[m], "o", color=c, ms=5)
+        top.set_ylabel("index (range min = 100, max = 200)")
+        top.set_ylim(95, 205)
+        top.set_yticks([100, 125, 150, 175, 200])
+        top.legend(fontsize=9, loc="upper left", frameon=False)
+        vals = np.interp(t, *zip(*pts, strict=True))
+        v0, span = float(vals.min()), float(np.ptp(vals))
+        sec = top.secondary_yaxis(
+            "right",
+            functions=(
+                lambda i, v0=v0, span=span: v0 + (i - 100) / 100 * span,
+                lambda v, v0=v0, span=span: 100 + (v - v0) / span * 100,
+            ),
+        )
+        sec.set_ylabel(f"{label.lower()} ({unit})", color=TRADE_COLORS["indicator"])
+        sec.tick_params(colors=TRADE_COLORS["indicator"])
+        bot.plot(t, tr["ratio"], "-o", ms=3, lw=1.6, color=TRADE_COLORS["ratio"])
+        bot.axhline(1, color="gray", lw=0.8, ls=":")
+        bot.set_xlabel("T (°C)")
+        bot.set_ylabel("index ratio")
+        bot.set_xlim(*tr["range"])
+        for ax in (top, bot):
+            ax.grid(alpha=0.23)
+        k = int(np.argmax(tr["ratio"]))
+        info["cases"][key] = {"range": tr["range"], "n": len(t), "n_measured": int(tr["measured_indicator"].sum()),
+                              "ratio_max": (float(t[k]), float(tr["ratio"][k])),
+                              "ratio_min": (float(t[int(np.argmin(tr["ratio"]))]), float(tr["ratio"].min()))}  # fmt: skip
+        for j in range(len(t)):
+            rows.append({"indicator": key, "T_C": round(float(t[j]), 3), "value": round(float(vals[j]), 4),
+                         "measured": bool(tr["measured_indicator"][j]),
+                         "indicator_index": round(float(tr["indicator"][j]), 4),
+                         "pe_kpi": round(float(np.interp(t[j], *zip(*kpi, strict=True))), 6),
+                         "kpi_index": round(float(tr["kpi"][j]), 4),
+                         "ratio": round(float(tr["ratio"][j]), 5)})  # fmt: skip
+    out.mkdir(parents=True, exist_ok=True)
+    of.write_csv(out / TRADE_CSV, rows)
+    info["csv"] = TRADE_CSV
+    return save(fig, out, "fig12_tradeoffs"), info
+
+
 # ================================================================== captions
 def _join(items) -> str:
     return "; ".join(i for i in items if i) or "none yet"
@@ -5721,6 +5804,46 @@ def caption_fig11(info: dict, data: dict) -> str:
     )
 
 
+def caption_fig12(info: dict, data: dict) -> str:
+    head = (
+        "**Figure 12. Battery performance gained with temperature against the PE separator's"
+        " loss of stability.** "
+    )
+    if info.get("pending"):
+        return head + "PENDING: needs the PE objective function of Figure 11."
+    c = info["cases"]
+    de, ic = c["discharge_efficiency"], c["ionic_conductivity"]
+
+    def rng(x):
+        return f"{x['range'][0]:g}–{x['range'][1]:g} °C"
+
+    def ext(x):
+        (t1, r1), (t0, r0) = x["ratio_max"], x["ratio_min"]
+        return f"highest {r1:.2f} at {t1:g} °C, lowest {r0:.2f} at {t0:g} °C"
+
+    return (
+        head + "(**a**) Discharge efficiency of fresh Li-ion pouch cells (1C charge, 2C"
+        " discharge, isothermal cell surface; Landini & O'Donovan, *J. Energy Storage* 48,"
+        " 103680 (2022), Table 5) and (**b**) bulk ionic conductivity of 4.0 M LiFSA/DMC"
+        " (Wang et al., *Adv. Sci.* 8, 2101646 (2021), Table 1), each with the PE sigmoid"
+        " KPI of Figure 11 (a) (smoothed, held scores included). Each column covers the"
+        f" temperatures the two share ({rng(de)} and {rng(ic)}); both are linearly"
+        " interpolated onto every whole degree plus every measured temperature (large dots:"
+        " measured, small dots: interpolated) and scaled so the range minimum is 100 and"
+        " the maximum 200; the right axis gives the indicator in its own units."
+        " (**c**, **d**) Indicator index ÷ KPI index: above 1 (dotted), the indicator has"
+        " gained more of its range than the separator penalty has; "
+        f"(c) {ext(de)}, (d) {ext(ic)}. Values in [{info['csv']}]({info['csv']}). A port of"
+        " plot_efficiency_tradeoff.py of github.com/archiitectures/che126_data_science;"
+        " literature values checked against both tables. Caveats: three unrelated data sets"
+        " (one cell chemistry, one concentrated electrolyte, the simulated and measured PE"
+        " separator properties); min–max scaling makes each ratio depend on the chosen"
+        " range and hides absolute sizes, so the ratio ranks temperatures within one column"
+        " only; the efficiencies below the KPI's first temperature"
+        f" ({de['range'][0]:g} °C) are left out."
+    )
+
+
 CAPTIONS = {
     "fig1_models": caption_fig1,
     "fig2_equilibration": caption_fig2,
@@ -5733,6 +5856,7 @@ CAPTIONS = {
     "fig9_local_slopes": caption_fig9,
     "fig10_puncture": caption_fig10,
     "fig11_objective": caption_fig11,
+    "fig12_tradeoffs": caption_fig12,
 }
 # appendix figures (``<out>/appendix/``): name -> (parent figure, caption); their info is
 # ``infos[parent]["appendix"][name]``
@@ -5817,6 +5941,7 @@ FIGURES = {
     "fig9": ("fig9_local_slopes", fig9_local_slopes),
     "fig10": ("fig10_puncture", fig10_puncture),
     "fig11": ("fig11_objective", fig11_objective),
+    "fig12": ("fig12_tradeoffs", fig12_tradeoffs),
 }
 
 

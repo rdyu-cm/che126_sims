@@ -31,6 +31,7 @@ ALL_FIGS = (
     "fig9_local_slopes",
     "fig10_puncture",
     "fig11_objective",
+    "fig12_tradeoffs",
 )
 
 
