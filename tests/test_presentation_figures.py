@@ -30,6 +30,7 @@ ALL_FIGS = (
     "fig8_holes",
     "fig9_local_slopes",
     "fig10_puncture",
+    "fig11_objective",
 )
 
 

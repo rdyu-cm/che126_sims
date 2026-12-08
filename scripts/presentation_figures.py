@@ -65,6 +65,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import itertools
 
+import objective_function as of
 import pymol_render as pr
 import summarize_systems as ss
 import validity
@@ -3029,7 +3030,10 @@ def _f6_com(ax, data, series, info) -> None:
     if not ts:
         no_data(ax, "no long-hold COM MSD yet", pending=True)
         return
-    for yv, lab, f in ((1.0, "⟨R$_g^2$⟩", 0.55), (2.0, "2⟨R$_g^2$⟩ (equilibration criterion)", 1.12)):
+    for yv, lab, f in (
+        (1.0, "⟨R$_g^2$⟩", 0.55),
+        (2.0, "2⟨R$_g^2$⟩ (equilibration criterion)", 1.12),
+    ):
         ax.axhline(yv, color="0.45", ls=":", lw=1.2)
         ax.text(0.042, yv * f, lab, fontsize=9, color="0.35", va="bottom" if f > 1 else "top")
     ax.set_xscale("log")
@@ -4420,7 +4424,9 @@ def tensile_slope_rows(series: list[dict]) -> list[dict]:
 
 def _f9_tensile_key(series: list[dict], rates) -> list:
     h = [
-        Line2D([], [], color=s["color"], marker=s["marker"], ls="", ms=s["ms"] + 1, label=s["label"])
+        Line2D(
+            [], [], color=s["color"], marker=s["marker"], ls="", ms=s["ms"] + 1, label=s["label"]
+        )
         for s in series
     ]
     return h + [
@@ -4825,6 +4831,118 @@ def fig10_puncture(data: dict, out: Path) -> tuple[list[Path], dict]:
     ax.set_ylabel("W to break-through (aJ = nN·nm)")
     ax.set_ylim(0, None)
     return save(fig, out, "fig10_puncture"), info
+
+
+# ================================================================== figure 11: objective
+OBJ_CSV = "fig11_objective_kpi.csv"
+OBJ_NAMES = {"IPP": "iPP"}
+OBJ_TITLES = {
+    "puncture_force": "Puncture force",
+    "tensile_strength": "Tensile strength",
+    "thermal_expansion": "Thermal expansion",
+    "compressibility": "Compressibility",
+    "density": "Density",
+    "surface_tension": "Surface tension",
+    "thermal_shrinkage": "Thermal shrinkage",
+    "porosity": "Porosity",
+}
+
+
+def _obj_band(ax, xs, ys, sds, color, upper) -> None:
+    """±1 SD around ``ys``, clipped to [0, upper]; no band where the SD is NaN."""
+    lo = [max(0.0, y - s) if np.isfinite(s) else np.nan for y, s in zip(ys, sds, strict=True)]
+    hi = [min(upper, y + s) if np.isfinite(s) else np.nan for y, s in zip(ys, sds, strict=True)]
+    ax.fill_between(xs, lo, hi, color=color, alpha=0.18, lw=0)
+
+
+def fig11_objective(data: dict, out: Path) -> tuple[list[Path], dict]:
+    fig, axd = plt.subplot_mosaic(
+        [["a", "a", "b", "b"], list("cdef"), list("ghij")], figsize=(16.0, 12.5),
+        layout="constrained",
+    )  # fmt: skip
+    titles = {
+        "a": "Objective function (sigmoid penalty)",
+        "b": "Objective function (squared error)",
+    }
+    titles |= {k: f"{OBJ_TITLES[p]}, weighted" for k, p in zip("cdefghij", of.PROPERTIES)}
+    for k, title in titles.items():
+        panel_label(axd[k], k, title)
+    res = data.get("objective") or {}
+    if not res.get("kpis"):
+        for ax in axd.values():
+            no_data(ax, "no results/analysis/property_values_wide.csv", pending=True)
+        return save(fig, out, "fig11_objective"), {"pending": True}
+    dsp = res["display"]
+    polymers = sorted({r["polymer"] for r in res["kpis"]})
+    colors = {p: plt.get_cmap("tab10")(i % 10) for i, p in enumerate(polymers)}
+    info: dict = {"scored": len(res["penalties"]), "kpi_rows": len(res["kpis"])}
+    info |= {"n_sim": res["n_sim"], "n_expt": res["n_expt"], "grid": dsp["grid"], "coverage": {}}
+    for k, (j, m) in zip("ab", enumerate(of.METRICS), strict=True):
+        ax = axd[k]
+        for p in polymers:
+            seq = [r for r in dsp["totals"] if r["polymer"] == p]
+            c, prev = colors[p], None
+            name = OBJ_NAMES.get(p, p)
+            info["coverage"][name] = (seq[0]["property_count"], seq[0]["weight_coverage"])
+            for i, r in enumerate(seq):
+                t, y = r["temperature_C"], r[f"{m}_display"]
+                est = r["estimated_property_count"] > 0
+                label = f"{name} ({r['property_count']}/8 properties)" if i == 0 else None
+                ax.plot(t, y, "o", ms=4, color=c, mfc="none" if est else c, label=label)
+                if prev and (p == "PE" or r["properties"] == prev["properties"]):
+                    held = est or prev["estimated_property_count"] > 0
+                    style = "--" if held or r["properties"] != prev["properties"] else "-"
+                    ax.plot([prev["temperature_C"], t], [prev[f"{m}_display"], y], style, color=c)
+                if prev and r["properties"] == prev["properties"]:
+                    _obj_band(ax, [prev["temperature_C"], t], [prev[f"{m}_display"], y],
+                              [prev[f"{m}_sd"], r[f"{m}_sd"]], c, r["weight_coverage"])  # fmt: skip
+                prev = r
+        ax.set_xlabel("T (°C)")
+        ax.set_ylabel("weighted penalty (0–1), lower = more stable")
+        ax.set_ylim(-0.01, None)
+        ax.grid(alpha=0.15)
+        ax.legend(fontsize=9, loc="upper left")
+    pe = [r for r in dsp["totals"] if r["polymer"] == "PE"]
+    if pe:
+        top = max(pe, key=lambda r: r["sigmoid_display"])
+        info["pe_max"] = (top["temperature_C"], top["sigmoid_display"])
+    for k, prop in zip("cdefghij", of.PROPERTIES, strict=True):
+        ax = axd[k]
+        w = of.WEIGHTS[prop]
+        for p in polymers:
+            keys = sorted(key for key in dsp["smooth"] if key[0] == p and key[2] == prop)
+            if not any(key in dsp["contributions"] for key in keys):
+                continue
+            c = colors[p]
+            ts = [key[1] for key in keys]
+            ys = [w * dsp["smooth"][key][0] for key in keys]
+            est = [key in dsp["held"] for key in keys]
+            sds = [w * dsp["spread"].get(key, (np.nan,))[0] for key in keys]
+            _obj_band(ax, ts, ys, sds, c, w)
+            star = prop == "thermal_shrinkage"
+            for i, (t, y, e) in enumerate(zip(ts, ys, est, strict=True)):
+                ax.plot(t, y, "*" if star else "o", ms=9 if star else 4, color=c,
+                        mfc="none" if e else c, label=OBJ_NAMES.get(p, p) if i == 0 else None)  # fmt: skip
+                if i:
+                    style = "--" if e or est[i - 1] else "-"
+                    ax.plot([ts[i - 1], t], [ys[i - 1], y], style, color=c)
+        ax.set_ylim(-0.005, 0.28)
+        ax.set_xlabel("T (°C)")
+        ax.set_ylabel(f"contribution (weight {w:.3g})")
+        ax.grid(alpha=0.15)
+        if ax.lines:
+            ax.legend(fontsize=8, loc="upper left")
+        else:
+            no_data(ax, "no scored series")
+    rows = [
+        {"polymer": OBJ_NAMES.get(r["polymer"], r["polymer"])}
+        | {k: (round(v, 6) if isinstance(v, float) else v) for k, v in r.items() if k != "polymer"}
+        for r in dsp["totals"]
+    ]
+    out.mkdir(parents=True, exist_ok=True)
+    of.write_csv(out / OBJ_CSV, rows)
+    info["csv"] = OBJ_CSV
+    return save(fig, out, "fig11_objective"), info
 
 
 # ================================================================== captions
@@ -5552,6 +5670,57 @@ def caption_fig10(info: dict, data: dict) -> str:
     )
 
 
+def caption_fig11(info: dict, data: dict) -> str:
+    head = (
+        "**Figure 11. Temperature-stability objective function (KPI) of the CHE 126"
+        " data-science project, recomputed from this repository's current results.** "
+    )
+    if info.get("pending"):
+        return head + "PENDING: no results/analysis/property_values_wide.csv."
+    w_hi, w_lo = (of.WEIGHTS[p] for p in ("puncture_force", "density"))
+    cov = ", ".join(
+        f"{p} {n}/8 ({100 * c:.0f}% of the weight)" for p, (n, c) in info["coverage"].items()
+    )
+    pe = info.get("pe_max")
+    pe_txt = (
+        f" PE peaks at {pe[1]:.2f} near {pe[0]:.0f} °C (the 227 °C points are the 500 K melts)."
+        if pe
+        else ""
+    )
+    return (
+        head + "Each property series (one model, system, protocol, axis and rate) is scored at"
+        " every temperature by its departure from its own reference mean (25 °C, else its"
+        " lowest T), d = |x(T) − x<sub>ref</sub>| / SD, with SD from the reference replicates,"
+        " else the spread of same-polymer series means at that reference T, else the pooled"
+        " within-T replicate spread. Penalties are bounded: tanh²(d) (**a**, sigmoid) and"
+        " d²/(1 + d²) (**b**, squared error), 0 at the reference and → 1 far from it. Per"
+        " polymer and T, property means are summed with fixed weights: "
+        f"{w_hi:.3f} each for thermal shrinkage, tensile strength and puncture force, {w_lo:.2f}"
+        " each for density, porosity, compressibility, surface tension and thermal expansion"
+        " (full coverage 0–1; lower = more stable). (**c**–**j**) Each property's weighted"
+        " sigmoid contribution. Inputs: the simulation property table"
+        " (results/analysis/property_values_wide.csv: CG/UA/AA density (PE only), κ<sub>T</sub>,"
+        " γ, bulk specific volume 1/ρ for thermal expansion, crystal-only tensile peak stress)"
+        " and every clamped puncture F<sub>peak</sub> (results/analysis/puncture), "
+        f"{info['n_sim']} values; plus {info['n_expt']} experimental rows"
+        " (data/objective_function/experimental_rows.csv: collected separator porosity and"
+        " the team's area-shrinkage pairs, from github.com/archiitectures/che126_data_science)."
+        f" {info['scored']} observations scored, {info['kpi_rows']} measured polymer–T points."
+        f" Coverage: {cov}; iPP is simulation only, PP and PE/PP experiment only.{pe_txt}"
+        " Display as in the source notebook: every series is placed on the union of measured"
+        " temperatures, scores at temperatures a series did not measure are held from its"
+        " previous measured T (its first before its range; open markers, dashed), curves are"
+        " Gaussian-smoothed (σ = 10 °C) over measured temperatures, and bands are ±1 observed"
+        " SD (property spreads combined in quadrature, covariance ignored). Measured,"
+        " unsmoothed and held totals per polymer and T are in"
+        f" [{info['csv']}]({info['csv']}). The port reproduces the source notebook's KPI"
+        " tables exactly from the same inputs. Caveats: the score measures change with T,"
+        " not separator performance; the simulation mechanics are rate-inflated and the"
+        " puncture film is an amorphous melt; shrinkage exposure times are not recorded; the"
+        " weights are the source project's choice."
+    )
+
+
 CAPTIONS = {
     "fig1_models": caption_fig1,
     "fig2_equilibration": caption_fig2,
@@ -5563,6 +5732,7 @@ CAPTIONS = {
     "fig8_holes": caption_fig8,
     "fig9_local_slopes": caption_fig9,
     "fig10_puncture": caption_fig10,
+    "fig11_objective": caption_fig11,
 }
 # appendix figures (``<out>/appendix/``): name -> (parent figure, caption); their info is
 # ``infos[parent]["appendix"][name]``
@@ -5646,6 +5816,7 @@ FIGURES = {
     "fig8": ("fig8_holes", fig8_holes),
     "fig9": ("fig9_local_slopes", fig9_local_slopes),
     "fig10": ("fig10_puncture", fig10_puncture),
+    "fig11": ("fig11_objective", fig11_objective),
 }
 
 
@@ -5671,6 +5842,7 @@ def load_data(
         "render": render,
         "hole_preview": hole_preview,
         "puncture": ss.load_json(analysis / "puncture" / "results.json"),
+        "objective": of.compute(analysis),
     }
     try:
         data["ctx"] = ss.build_context(roots, analysis, systems)
